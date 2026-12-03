@@ -1,14 +1,21 @@
 # The Android app (docs/MOBILE-BLUEPRINT.md): build the debug APK, then run it in an emulator with the
 # smoke test (tools/android-smoke.ts). Screenshots and the APK are kept as workflow artifacts.
+# It doesn't deploy anything: the website's own workflow (deploy.yml) is unaffected.
 name: Android app
 
 on:
   push:
-    branches: [spike/capacitor]
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push replaces an older run on the same branch.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   debug-apk:

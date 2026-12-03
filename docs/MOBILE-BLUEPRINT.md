@@ -1,7 +1,8 @@
 # Mobile apps blueprint (Phase 3): Google Play and the App Store
 
-**Status: approved plan. The founder answered all decisions on 26 October 2026 (§2A). Nothing is
-built, bought or submitted yet.** Where an older paragraph and §2A disagree, §2A wins.
+**Status: approved plan. The founder answered all decisions on 26 October 2026 (§2A). Building
+started on 4 December 2026: milestone A is done (A0 results in §6). Nothing is bought or submitted
+yet.** Where an older paragraph and §2A disagree, §2A wins.
 
 This is the plan for publishing Mean Chess as an Android app on Google Play and an iPhone and iPad
 app on Apple's App Store. It is written so that later sessions can follow it **step by step at low
@@ -166,6 +167,7 @@ requirements" pages of both stores on the day of each release.**
 | Every iOS app needs a **privacy manifest** (`PrivacyInfo.xcprivacy`) declaring any "required reason" APIs it uses (e.g. UserDefaults) | Task B3. |
 | At **target API 36, Android edge-to-edge can't be switched off**; Capacitor 8's built-in SystemBars handles the insets | Task B2 (safe areas). |
 | Capacitor 8: Android minSdk 24, compile and target 36, Java 21; iOS 15.0 or later; Xcode 26; Node 22+ | Fits the current toolchain (Node 24). |
+| **Capacitor 9.0.0 was released on 30 November 2026** (Node 24+, Android Gradle Plugin 9, R8 on by default in release builds, edge-to-edge by default) | We build on **Capacitor 8.6.3** (D-55): a four-day-old major is too new to launch on. Move to 9 after launch with `npx cap migrate`, once 9.x has a few patch releases and the plugins have caught up. |
 
 ## 5. Architecture
 
@@ -193,7 +195,8 @@ read it:
 
 | Concern | Web | App |
 |---|---|---|
-| Page links (`/play/`, `/tutorial/`, `/rules/`) | As now | Spike A0 checks whether Capacitor's local server resolves `/play/` to `play/index.html`. If not, a `pageHref()` helper returns `/play/index.html` in the app. |
+| Page links (`/play/`, `/tutorial/`, `/rules/`) | As now | **`/play/index.html`** through `pageHref()` in `src/app/pages.ts`. Spike A0 found that Capacitor's local server answers every extension-less path (`/play/`) with the welcome page. |
+| Online invite links | `location.origin` + `/online/?g=…` | **Always the public website** (`inviteLink()`), never `https://localhost`, which only exists inside the app |
 | External links (Lichess and Chess.com guides, GitHub source) | `target="_blank"` | Opened in the **system browser** (Safari or Chrome), leaving the app. Not an in-app browser: Apple's age-rating form asks about "unrestricted web access", and this keeps the answer a clear "no". |
 | "Share game" / "Copy position" in Scenario Lab | Clipboard, as now | `@capacitor/share`: the system share sheet (copy remains) |
 | Haptics | None | `@capacitor/haptics`: light tap on every move; medium on captures and sacrifices; heavy on Royal Capture, Royal Slaughter and checkmate. Off when "Animate moves" is off. |
@@ -220,6 +223,8 @@ const config: CapacitorConfig = {
   ios: { contentInset: 'never' },
   plugins: {
     SplashScreen: { launchShowDuration: 600, backgroundColor: '#0b0b0d', showSpinner: false },
+    // Capacitor 8's default ("css") injects the insets into each page as it loads and can run before
+    // the page exists: a console error on every page (found in A0).
     SystemBars: { insetsHandling: 'native' },
   },
 }
@@ -411,7 +416,32 @@ Each task: **goal → steps → done when.** Claude does the A, B and C tasks; F
 
    *Done when:* all five are answered and the APK plays a full game against the computer offline.
 
-**A1 Make it permanent**
+   **Result (4 December 2026): done.** Capacitor 8.6.3 (D-55). The smoke test
+   (`tools/android-smoke.ts`, run by `.github/workflows/android.yml` on an Android 16 emulator,
+   WebView 133) drives the app's WebView over the DevTools protocol and passed all 12 checks:
+   - (a) **links needed `pageHref()`**: Capacitor's local server answers every path without a file
+     extension with the root `index.html` (html5mode), so `/play/` showed the welcome page. App links
+     now name the file (`/play/index.html`); the website keeps its clean addresses. Invite links made
+     in the app point at the public website.
+   - (b) **the computer's module Worker starts**: it replied in 1.7 s online and 2.6 s in airplane
+     mode (Auto, starting at Nice).
+   - (c) **`localStorage` survives** a force-stop and relaunch, and `adb install -r` over it. The
+     game in progress came back. It is tied to the origin `https://localhost`: **never change
+     `server.hostname` or `androidScheme`** after the first release, or players lose their saves.
+   - (d) **fonts and layout look right** (screenshots in the workflow's `android-smoke` artifact).
+     The status and navigation bars show white bands for now; B1/B2 colour them.
+   - (e) **no console errors**, after `SystemBars.insetsHandling: 'native'` (Capacitor's default
+     injected CSS into pages that didn't exist yet).
+   - Not covered by the emulator: the founder's real phone (runbook §2.1), and the move animations,
+     which the smoke test turns off.
+   - This PC can build the app (Android Studio's Java 21 and SDK 36), but its emulator needs Windows'
+     *Windows Hypervisor Platform* feature, which is off. CI runs the emulator instead.
+   - iOS (`npx cap add ios`) is left until an Apple device is available (M2).
+
+**A1 Make it permanent** *(done 4 December 2026, with A0: `capacitor.config.ts`, `npm run
+build:app`, the CI workflow, and `android/` committed with its own `.gitignore`. The `src/platform/`
+adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and the press kit (3 MB):
+689 KB of web files.
 - Merge the spike's working parts.
 - `capacitor.config.ts` as in §5.3; the `src/platform/` adapter (web and native implementations)
   with unit tests for the web side.
