@@ -7,6 +7,12 @@ const config: CapacitorConfig = {
   webDir: 'dist-app',
   backgroundColor: '#0b0b0d',
   android: { allowMixedContent: false },
+  plugins: {
+    // Capacitor's default ("css") writes the safe-area sizes into each page as it loads and can run
+    // before the page exists (a console error on every page). "native" leaves the insets to Android
+    // and to CSS env(safe-area-inset-*).
+    SystemBars: { insetsHandling: 'native' },
+  },
 }
 
 export default config

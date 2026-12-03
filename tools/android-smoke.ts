@@ -178,8 +178,32 @@ async function launch(): Promise<void> {
 
 const pathOf = () => page().evaluate<string>('location.pathname')
 
-async function waitForPath(path: string): Promise<string> {
-  await waitFor(`the page ${path}`, async () => ((await pathOf()) === path && (await page().evaluate<string>('document.readyState')) === 'complete' ? true : null))
+/** Loads a page and waits until the new document (not the one being left) is ready. */
+async function navigate(url: string, path: string): Promise<string> {
+  await page().evaluate(`window.__smokeLeaving = true; location.assign(${JSON.stringify(url)})`)
+  await waitFor(`the page ${path}`, async () =>
+    (await page().evaluate<boolean>(
+      `window.__smokeLeaving !== true && location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'`,
+    ))
+      ? true
+      : null,
+  )
+  await sleep(500)
+  return path
+}
+
+
+/** Clicks a link and waits until the page it leads to has loaded. */
+async function follow(selector: string, text: string, path: string): Promise<string> {
+  await page().evaluate('window.__smokeLeaving = true')
+  await click(selector, text)
+  await waitFor(`the page ${path}`, async () =>
+    (await page().evaluate<boolean>(
+      `window.__smokeLeaving !== true && location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'`,
+    ))
+      ? true
+      : null,
+  )
   await sleep(500)
   return path
 }
@@ -215,18 +239,19 @@ async function move(from: string, to: string): Promise<void> {
 
 /** Starts a game against the computer as White, plays e2-e4 and waits for the computer's reply. */
 async function playComputerOpening(): Promise<string> {
-  await page().evaluate(`location.assign('/play/index.html?new=computer')`)
-  await waitForPath('/play/index.html')
+  await navigate('/play/index.html?new=computer', '/play/index.html')
   await waitFor('the New game dialog', () => page().evaluate<boolean>(`!!document.querySelector('form') && document.body.textContent.includes('Start game')`).then((v) => v || null))
   await click('label.choice__option', 'White')
   await click('button[type=submit]', 'Start game')
   await sleep(600)
-  await move('e2', 'e4')
-  const afterMine = await squareLabels()
+  // The computer may answer within milliseconds, so compare with the board before White's move: any
+  // square other than e2 and e4 that changed was the computer's reply.
+  const before = await squareLabels()
   const started = Date.now()
+  await move('e2', 'e4')
   await waitFor('the computer to reply', async () => {
     const now = await squareLabels()
-    return now.some((label, i) => label !== afterMine[i]) ? true : null
+    return now.some((label, i) => label !== before[i] && !/^e[24],/.test(label)) ? true : null
   }, 60_000)
   return `the computer replied in ${String(Date.now() - started)} ms`
 }
@@ -254,8 +279,7 @@ await step('launch: the welcome page', async () => {
 })
 
 await step('links: welcome card → play', async () => {
-  await click('a.welcome-card', 'Play')
-  await waitForPath('/play/index.html')
+  await follow('a.welcome-card', 'Play', '/play/index.html')
   await shot('02-play-new-game-dialog')
   return pathOf()
 })
@@ -272,23 +296,20 @@ for (const [label, path, name] of [
   ['Rules', '/rules/index.html', '05-rules'],
 ] as const) {
   await step(`links: top bar → ${label}`, async () => {
-    await click('.topbar a', label)
-    await waitForPath(path)
+    await follow('.topbar a', label, path)
     await shot(name)
     return path
   })
 }
 
 await step('links: footer → privacy', async () => {
-  await click('footer a', 'Privacy')
-  await waitForPath('/privacy/index.html')
+  await follow('footer a', 'Privacy', '/privacy/index.html')
   await shot('06-privacy')
   return pathOf()
 })
 
 await step('online page renders', async () => {
-  await page().evaluate(`location.assign('/online/index.html')`)
-  await waitForPath('/online/index.html')
+  await navigate('/online/index.html', '/online/index.html')
   const heading = await page().evaluate<string | null>(`document.querySelector('h1')?.textContent ?? null`)
   await shot('07-online')
   return `"${heading}"`
@@ -303,8 +324,7 @@ await step('storage survives closing the app', async () => {
   await launch()
   const after = await savedKeys()
   if (after.join() !== keysBefore.join()) throw new Error(`before ${keysBefore.join()} after ${after.join()}`)
-  await page().evaluate(`location.assign('/play/index.html')`)
-  await waitForPath('/play/index.html')
+  await navigate('/play/index.html', '/play/index.html')
   const e4 = await page().evaluate<string>(`[...document.querySelectorAll('.board__squares [aria-label]')].map((e) => e.getAttribute('aria-label')).find((l) => l.startsWith('e4,')) ?? ''`)
   if (!/white/i.test(e4)) throw new Error(`the saved game is gone: e4 is "${e4}"`)
   await shot('08-reopened')
