@@ -8,6 +8,7 @@ import { LESSONS } from './lessons.ts'
 import { loadSavedGame } from './storage.ts'
 import { themeById } from './themes.ts'
 import { loadTutorialProgress } from './tutorialProgress.ts'
+import { pageHref } from './pages.ts'
 
 /** A king about to eat one of his own pawns to escape a back-rank mate (Royal Cannibalism). */
 const ART_FEN = 'k7/8/8/8/8/8/5PPP/4r1K1 w - - 0 1'
@@ -48,13 +49,13 @@ export function WelcomeApp() {
         </section>
 
         <nav className="welcome__choices" aria-label="Get started">
-          <a className="welcome-card welcome-card--large" href="/tutorial/">
+          <a className="welcome-card welcome-card--large" href={pageHref('/tutorial/')}>
             {!progress.finished && <span className="welcome-card__badge">Start here</span>}
             <span className="welcome-card__title">Tutorial</span>
             <span className="welcome-card__subtitle">Learn how to play</span>
             <span className="welcome-card__detail">{tutorialDetail}</span>
           </a>
-          <a className="welcome-card welcome-card--large" href={gameInProgress ? '/play/' : '/play/?new=choose'}>
+          <a className="welcome-card welcome-card--large" href={pageHref('/play/', gameInProgress ? '' : '?new=choose')}>
             <span className="welcome-card__title">Play</span>
             <span className="welcome-card__subtitle">{gameInProgress ? 'Continue your game' : 'The computer or a friend'}</span>
             <span className="welcome-card__detail">
@@ -66,7 +67,7 @@ export function WelcomeApp() {
         </nav>
 
         <p className="welcome__more">
-          <a href="/rules/">Read the full rules →</a>
+          <a href={pageHref('/rules/')}>Read the full rules →</a>
         </p>
       </main>
       <Footer />

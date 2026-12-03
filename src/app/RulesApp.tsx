@@ -6,6 +6,7 @@ import { ThemeDialog } from '../components/ThemeDialog.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
 import { useAppearance } from './appearance.ts'
 import { themeById } from './themes.ts'
+import { pageHref } from './pages.ts'
 
 /** The rules page (handoff §29). Formal text: the canonical source is docs/RULES.md. */
 export function RulesApp() {
@@ -267,7 +268,7 @@ function RuleSection({
         <figure className="rule__diagram">
           <MiniBoard fen={diagram.fen} marks={diagram.marks} label={diagram.label} />
           <figcaption>
-            {diagram.label} <a href={`/play/?scenario=${diagram.scenario}`}>Try this position →</a>
+            {diagram.label} <a href={pageHref('/play/', `?scenario=${diagram.scenario}`)}>Try this position →</a>
           </figcaption>
         </figure>
       )}

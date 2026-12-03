@@ -4,6 +4,7 @@ node_modules/
 # Build and test output
 dist/
 dist-ssr/
+dist-app/
 coverage/
 *.tsbuildinfo
 .vite/
@@ -17,6 +18,7 @@ npm-debug.log*
 .env.*
 !.env.example
 !.env.online
+!.env.app
 *.local
 
 # Editors and OS

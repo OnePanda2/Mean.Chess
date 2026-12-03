@@ -45,7 +45,15 @@ no more pointing out winning royal moves (D-46).
   promoted queens) and never the original queen. Then kings capturing kings. The closing page of text
   became a hands-on lesson (D-53).
 
-## 1.0.0: online play, and Mean Chess on Google Play (planned)
+## 1.0.0: online play, and Mean Chess on Google Play (in progress)
+
+**Progress:**
+- Online play has been live, unlinked, since 28 October 2026 (dark launch).
+- On 4 December 2026, **the Android app's first build ran in an emulator**: offline play, the computer,
+  saved games across restarts and updates, every page reachable (milestone A,
+  [MOBILE-BLUEPRINT.md](MOBILE-BLUEPRINT.md) §6).
+- Next: native touches, icon, sounds and ads (milestone B), then the store build and the 14-day closed
+  test.
 
 The founder's decisions of 26 October 2026 (M1–M21, [MOBILE-BLUEPRINT.md](MOBILE-BLUEPRINT.md)):
 - **The store launch is 1.0.0**, for the app and the website together. It includes **online play**

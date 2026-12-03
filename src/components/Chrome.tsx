@@ -1,5 +1,6 @@
 import { RULES_VERSION } from '../engine/index.ts'
 import { CrownIcon, PaletteIcon } from './Icons.tsx'
+import { pageHref } from '../app/pages.ts'
 
 const REPOSITORY = 'https://github.com/OnePanda2/Mean.Chess'
 
@@ -21,17 +22,17 @@ export function TopBar({
       <nav aria-label="Main">
         <ul className="topbar__nav">
           <li>
-            <a href="/play/" aria-current={current === 'play' ? 'page' : undefined}>
+            <a href={pageHref('/play/')} aria-current={current === 'play' ? 'page' : undefined}>
               Play
             </a>
           </li>
           <li>
-            <a href="/tutorial/" aria-current={current === 'tutorial' ? 'page' : undefined}>
+            <a href={pageHref('/tutorial/')} aria-current={current === 'tutorial' ? 'page' : undefined}>
               Tutorial
             </a>
           </li>
           <li>
-            <a href="/rules/" aria-current={current === 'rules' ? 'page' : undefined}>
+            <a href={pageHref('/rules/')} aria-current={current === 'rules' ? 'page' : undefined}>
               Rules
             </a>
           </li>
@@ -60,7 +61,7 @@ export function Footer() {
         <a href={REPOSITORY} rel="noopener noreferrer">
           Open source (MIT)
         </a>{' '}
-        · <a href="/privacy/">Privacy</a>
+        · <a href={pageHref('/privacy/')}>Privacy</a>
       </p>
       <p className="muted">
         Original piece artwork. Display type: Cormorant Garamond, Pacifico, Press Start 2P and Fredoka (SIL Open
