@@ -1,4 +1,5 @@
 import { Modal } from './Modal.tsx'
+import { pageHref } from '../app/pages.ts'
 
 /** The in-game quick reference. The canonical text is the rules page (docs/RULES.md). */
 export function RulesSummary({ onClose }: { readonly onClose: () => void }) {
@@ -36,8 +37,8 @@ export function RulesSummary({ onClose }: { readonly onClose: () => void }) {
         <dd>Stalemate, threefold repetition, the fifty-move rule or agreement. Material alone never draws.</dd>
       </dl>
       <p className="row">
-        <a href="/tutorial/">Learn them on a board: the tutorial →</a>
-        <a href="/rules/">Read the full rules (v0.1) →</a>
+        <a href={pageHref('/tutorial/')}>Learn them on a board: the tutorial →</a>
+        <a href={pageHref('/rules/')}>Read the full rules (v0.1) →</a>
       </p>
     </Modal>
   )

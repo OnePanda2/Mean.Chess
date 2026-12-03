@@ -10,6 +10,7 @@ import { createState, gameReducer, type GameState } from './gameState.ts'
 import { LESSONS, type Lesson, type LessonTask } from './lessons.ts'
 import { loadTutorialProgress, saveTutorialProgress, type TutorialProgress } from './tutorialProgress.ts'
 import { themeById } from './themes.ts'
+import { pageHref } from './pages.ts'
 
 type View =
   | { readonly kind: 'choose' }
@@ -408,13 +409,13 @@ function DoneStep({ onOpen }: { readonly onOpen: (index: number) => void }) {
         </p>
       </header>
       <div className="row tutorial__play">
-        <a className="button button--primary" href="/play/?new=computer">
+        <a className="button button--primary" href={pageHref('/play/', '?new=computer')}>
           Play the computer
         </a>
-        <a className="button" href="/play/?new=friend">
+        <a className="button" href={pageHref('/play/', '?new=friend')}>
           Play a friend
         </a>
-        <a className="button" href="/rules/">
+        <a className="button" href={pageHref('/rules/')}>
           Read the full rules
         </a>
       </div>

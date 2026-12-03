@@ -6,10 +6,11 @@ import './styles/layout.css'
 import './styles/board.css'
 import './styles/pieces.css'
 import './styles/themes.css'
+import { pageHref } from './app/pages.ts'
 
 // Links shared before the play page moved to /play/ (/?scenario=…) still open the position.
 if (new URLSearchParams(window.location.search).has('scenario')) {
-  window.location.replace(`/play/${window.location.search}`)
+  window.location.replace(pageHref('/play/', window.location.search))
 }
 
 const container = document.getElementById('root')

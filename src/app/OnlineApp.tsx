@@ -16,6 +16,7 @@ import { OFFER_COMPUTER_AFTER_MS, finishAgainstComputer } from './online/handoff
 import { resultText } from './online/text.ts'
 import { useOnlineGame } from './online/useOnlineGame.ts'
 import { themeById } from './themes.ts'
+import { inviteLink, pageHref } from './pages.ts'
 
 const seatName = (seat: Seat): string => (seat === 'white' ? 'White' : 'Black')
 
@@ -39,7 +40,7 @@ function gameIdFromUrl(): string | null {
 }
 
 function showGame(gameId: string): void {
-  window.history.replaceState(null, '', `/online/?g=${gameId}`)
+  window.history.replaceState(null, '', pageHref('/online/', `?g=${gameId}`))
 }
 
 /** The online page (/online/): create or join a game with a friend, then play it (ONLINE-PROTOCOL.md §14). */
@@ -166,10 +167,10 @@ function Page({
 function OfflineChoices() {
   return (
     <div className="row">
-      <a className="button button--primary" href="/play/?new=computer">
+      <a className="button button--primary" href={pageHref('/play/', '?new=computer')}>
         Play the computer
       </a>
-      <a className="button" href="/play/?new=friend">
+      <a className="button" href={pageHref('/play/', '?new=friend')}>
         Play a friend on this device
       </a>
     </div>
@@ -183,10 +184,10 @@ function Notice({ title, text, children }: { readonly title: string; readonly te
       <p className="hero__lede">{text}</p>
       <div className="row">
         {children}
-        <a className="button" href="/online/">
+        <a className="button" href={pageHref('/online/')}>
           New online game
         </a>
-        <a className="button" href="/play/">
+        <a className="button" href={pageHref('/play/')}>
           Play offline
         </a>
       </div>
@@ -270,7 +271,7 @@ function HomeScreen({ onPlaying, onFull }: { readonly onPlaying: (grant: SeatGra
           className="row"
           onSubmit={(event) => {
             event.preventDefault()
-            if (normalized) window.location.assign(`/online/?g=${normalized}`)
+            if (normalized) window.location.assign(pageHref('/online/', `?g=${normalized}`))
           }}
         >
           <label className="online__code">
@@ -328,7 +329,7 @@ function InvitedScreen({
         <button type="button" className="button" onClick={() => setRulesOpen(true)}>
           The rules in one minute
         </button>
-        <a className="button" href="/tutorial/" target="_blank" rel="noopener">
+        <a className="button" href={pageHref('/tutorial/')} target="_blank" rel="noopener">
           Tutorial
         </a>
       </div>
@@ -403,7 +404,7 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
     return <Notice title={title} text={text} />
   }
 
-  const link = `${window.location.origin}/online/?g=${grant.gameId}`
+  const link = inviteLink(grant.gameId)
   if (meta.status === 'waiting' || meta.status === null) {
     return (
       <section className="online__waiting">
@@ -555,7 +556,7 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
                 {meta.rematch.offeredBy === you ? 'Rematch offered' : 'Rematch'}
               </button>
             )}
-            <a className="button" href="/online/">
+            <a className="button" href={pageHref('/online/')}>
               New game
             </a>
           </div>

@@ -1,0 +1,66 @@
+# The Android app (docs/MOBILE-BLUEPRINT.md): build the debug APK, then run it in an emulator with the
+# smoke test (tools/android-smoke.ts). Screenshots and the APK are kept as workflow artifacts.
+name: Android app
+
+on:
+  push:
+    branches: [spike/capacitor]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug-apk:
+    name: Build and smoke-test the debug app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug --no-daemon --console=plain
+        working-directory: android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mean-chess-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # The emulator needs KVM, which GitHub's Linux runners provide once the device is opened up.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test in an Android 16 emulator
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: node tools/android-smoke.ts android/app/build/outputs/apk/debug/app-debug.apk android-smoke
+
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-smoke
+          path: android-smoke
+          if-no-files-found: ignore
