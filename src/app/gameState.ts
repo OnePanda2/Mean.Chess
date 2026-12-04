@@ -180,8 +180,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         promotion: null,
         scenario: null,
         opponent: action.opponent,
-        // Against the computer the player's own side is at the bottom.
-        flipped: action.opponent.kind === 'computer' ? action.opponent.human === 'black' : state.flipped,
+        // Against the computer the player's own side is at the bottom; between friends White starts there.
+        flipped: action.opponent.kind === 'computer' && action.opponent.human === 'black',
         drawDeclinedAt: null,
         transition: next(state, 'reset'),
       }

@@ -109,6 +109,9 @@ function prefersReducedMotion(): boolean {
 /** How long the computer's speech bubble stays (D-60). */
 const SPEECH_MS = 4_000
 
+/** Between friends the board turns a moment after each move, once the move has been seen (D-65). */
+const TURN_DELAY_MS = 650
+
 /** A hint asked for in one position of the game, and the move it found (null while it looks). */
 interface HintAsk {
   readonly game: GameRecord
@@ -227,6 +230,13 @@ export function PlayApp() {
   const suggestion = hintAsk !== null && hintAsk.game === game ? hintAsk.move : null
   const yourTurn = opponent.kind === 'computer' && position.sideToMove === opponent.human
   const canHint = yourTurn && !over && !thinking && !hinting && suggestion === null
+  // Two players on one device (D-65): the board turns to face whoever moves next. Not for scenarios,
+  // which one person explores from a fixed side.
+  const facing = appearance.turnBoard && opponent.kind === 'friend' && state.scenario === null
+  const [facingSide, setFacingSide] = useState<Color>(position.sideToMove)
+  // Without turning, or for a new game, it keeps up at once; after a move it waits (the effect below).
+  if (facingSide !== position.sideToMove && (!facing || game.moves.length === 0)) setFacingSide(position.sideToMove)
+  const flipped = state.flipped !== (facing && facingSide === 'black')
 
   useEffect(() => {
     saveGameLocally(game)
@@ -246,6 +256,12 @@ export function PlayApp() {
   useEffect(() => {
     savePreferences({ flipped: state.flipped })
   }, [state.flipped])
+  // After a move the board waits a moment, then turns. A finished game stays facing the last mover.
+  useEffect(() => {
+    if (!facing || over || facingSide === position.sideToMove) return
+    const timer = setTimeout(() => setFacingSide(position.sideToMove), TURN_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [facing, over, facingSide, position.sideToMove])
   useEffect(() => {
     saveOpponent(opponent)
   }, [opponent])
@@ -552,8 +568,8 @@ export function PlayApp() {
             ? `${played}The computer is thinking.`
             : `${lastMove ? `The computer played ${lastNotation}. ` : ''}Your move.`
 
-  const topColor: Color = state.flipped ? 'white' : 'black'
-  const bottomColor: Color = state.flipped ? 'black' : 'white'
+  const topColor: Color = flipped ? 'white' : 'black'
+  const bottomColor: Color = flipped ? 'black' : 'white'
   const thinkingColor = thinking ? computerColor(opponent) : null
   const bar = (color: Color, place: 'top' | 'bottom') => {
     const { name, detail } = seat(color, opponent)
@@ -588,7 +604,7 @@ export function PlayApp() {
                   analysis={shownAnalysis}
                   selected={history.live ? state.selected : null}
                   lastMove={history.lastMove}
-                  flipped={state.flipped}
+                  flipped={flipped}
                   interactive={history.live && !over && !thinking && !hinting}
                   transition={history.transition}
                   animate={appearance.animations}

@@ -349,9 +349,9 @@ await step('launch: the welcome page', async () => {
 })
 
 await step('links: welcome card → Play → the computer', async () => {
-  // Play offers its choices as buttons of one size (D-61); no game yet, so nothing to continue.
+  // Play offers its choices as buttons of one size (D-61, D-65); no game yet, so nothing to continue.
   const offered = await choosePlay()
-  if (offered !== 'Play online / Play the computer') throw new Error(`offered: ${offered}`)
+  if (offered !== 'Play online / Play the computer / Play a friend here') throw new Error(`offered: ${offered}`)
   await sleep(500)
   await shot('01b-play-choices')
   await follow('[role="dialog"] a', 'Play the computer', '/play/index.html')
@@ -479,12 +479,40 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   // Play now offers the unfinished game too, last (D-61); back closes that as well.
   const offered = await choosePlay()
-  if (offered !== 'Play online / Play the computer / Continue your game') throw new Error(`offered: ${offered}`)
+  if (offered !== 'Play online / Play the computer / Play a friend here / Continue your game') {
+    throw new Error(`offered: ${offered}`)
+  }
   await sleep(500)
   await shot('03f-play-choices')
   pressBack()
   await waitFor('the choices to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   return `home; "${asked}", closed by back on ${await pathOf()}; Play offers ${offered}`
+})
+
+await step('a friend on this device: the board turns to face whoever moves next (D-65)', async () => {
+  await choosePlay()
+  await follow('[role="dialog"] a', 'Play a friend here', '/play/index.html')
+  await waitFor('the New game dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Start game')`)) ? true : null))
+  await click('button[type=submit]', 'Start game')
+  await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  const bars = () => page().evaluate<string>(`[...document.querySelectorAll('.player-bar')].map((b) => b.getAttribute('aria-label')).join(' / ')`)
+  const start = await bars()
+  if (start !== 'Black / White, to move') throw new Error(`a friend game starts with ${start}`)
+  await move('e2', 'e4')
+  await shot('03g-friend-white-moved')
+  const turned = await waitFor('the board to turn for Black', async () => ((await bars()) === 'White / Black, to move' ? true : null), 10_000)
+  await sleep(1_000)
+  await shot('03h-friend-black-to-move')
+  await move('e7', 'e5')
+  await waitFor('the board to turn back for White', async () => ((await bars()) === 'Black / White, to move' ? true : null), 10_000)
+  // The steps after this one expect a game against the computer, and the welcome page.
+  await playComputerOpening()
+  await follow('header a[aria-label="Home"]', '', '/')
+  if (await dialogOpen()) {
+    pressBack()
+    await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  }
+  return `${start}; after e4 turned: ${String(turned)}; after e5 turned back`
 })
 
 for (const [label, path, name] of [

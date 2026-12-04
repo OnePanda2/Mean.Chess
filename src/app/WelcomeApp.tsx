@@ -95,8 +95,8 @@ function WelcomeBack({
 }
 
 /**
- * What Play offers (D-61): a friend online, the computer (or a friend on this device, in the New game
- * dialog), and the unfinished game if there is one. Buttons of one size, never underlined links.
+ * What Play offers (D-61, D-65): a friend online, the computer, a friend on this device, and the
+ * unfinished game if there is one. Buttons of one size, never underlined links.
  */
 function PlayChoices({
   online,
@@ -120,7 +120,11 @@ function PlayChoices({
         )}
         <a className="button choice-button" href={pageHref('/play/', '?new=computer')}>
           <span className="choice-button__title">Play the computer</span>
-          <span className="choice-button__detail">Nice, Mean, Ruthless, or a friend here</span>
+          <span className="choice-button__detail">Nice, Mean or Ruthless</span>
+        </a>
+        <a className="button choice-button" href={pageHref('/play/', '?new=friend')}>
+          <span className="choice-button__title">Play a friend here</span>
+          <span className="choice-button__detail">Take turns on this device</span>
         </a>
         {unfinished && (
           <a className="button button--primary choice-button" href={pageHref('/play/')}>
@@ -151,8 +155,6 @@ export function WelcomeApp() {
   const [welcomeBack, setWelcomeBack] = useState(() => unfinished !== null && !resumeAsked())
   const [choosing, setChoosing] = useState(false)
   const online = onlineAvailable()
-  // With only the computer to offer, Play goes straight to the New game dialog.
-  const choices = online || gameInProgress
   useEffect(() => {
     if (welcomeBack) markResumeAsked()
   }, [welcomeBack])
@@ -170,8 +172,8 @@ export function WelcomeApp() {
         {gameInProgress
           ? 'Continue your game or start a new one'
           : online
-            ? 'Online or against the computer'
-            : 'The computer or a friend'}
+            ? 'Online, the computer or a friend here'
+            : 'The computer or a friend here'}
       </span>
       <span className="welcome-card__detail">
         {online
@@ -207,15 +209,9 @@ export function WelcomeApp() {
             <span className="welcome-card__subtitle">Learn how to play</span>
             <span className="welcome-card__detail">{tutorialDetail}</span>
           </a>
-          {choices ? (
-            <button type="button" className="welcome-card welcome-card--large" onClick={() => setChoosing(true)}>
-              {playCard}
-            </button>
-          ) : (
-            <a className="welcome-card welcome-card--large" href={pageHref('/play/', '?new=choose')}>
-              {playCard}
-            </a>
-          )}
+          <button type="button" className="welcome-card welcome-card--large" onClick={() => setChoosing(true)}>
+            {playCard}
+          </button>
         </nav>
 
         <p className="welcome__more">

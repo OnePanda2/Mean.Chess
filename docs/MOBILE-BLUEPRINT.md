@@ -489,7 +489,9 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   and the splash screen are built (B4, D-58). Later the same day they moved phones to icon C, the
   Kill Shot (the Warlord cut in two, bleeding), keeping B for the Play Store listing only (D-62);
   then the store icon became the same Warlord with devil horns and laser eyes, on plain bone (D-64).
-  They also asked for a theme for children: Toybox, in five board colours (D-63). The founder approved the sounds; vibration is untested
+  They also asked for a theme for children: Toybox, in five board colours (D-63), and for two
+  players on one device: Play now offers Play a friend here, and the board turns to face whoever
+  moves next (D-65). The founder approved the sounds; vibration is untested
   by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
   screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
   sheet, one fixed screen, and back during a game asking to resign. Built as D-59. Their feedback on

@@ -577,6 +577,97 @@
   }
 }
 
+/*
+ * Two players on one device (D-65): when the board flips, it turns round like a real board on a
+ * table, lifted a little smaller so its corners clear the players' bars. The pieces turn the other
+ * way and stay upright, and the letters and numbers come back once it has settled. Each animation has
+ * two copies, so a turn that starts before the last one ends still plays from the beginning.
+ */
+.board--turning {
+  z-index: 2;
+  pointer-events: none;
+  animation:
+    board-spin-0 var(--turn-duration) var(--turn-easing) both,
+    board-lift-0 var(--turn-duration) ease-in-out both;
+  --turn-easing: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.board--turning .board__piece {
+  transition: none;
+}
+
+.board--turning .board__piece .board__art {
+  animation: art-spin-0 var(--turn-duration) var(--turn-easing) both;
+}
+
+.board--turning .coord {
+  animation: coord-return-0 var(--turn-duration) both;
+}
+
+.board--turn-1 {
+  animation-name: board-spin-1, board-lift-1;
+}
+
+.board--turn-1 .board__piece .board__art {
+  animation-name: art-spin-1;
+}
+
+.board--turn-1 .coord {
+  animation-name: coord-return-1;
+}
+
+@keyframes board-spin-0 {
+  from {
+    rotate: 180deg;
+  }
+}
+
+@keyframes board-spin-1 {
+  from {
+    rotate: 180deg;
+  }
+}
+
+@keyframes board-lift-0 {
+  25%,
+  75% {
+    scale: 0.72;
+  }
+}
+
+@keyframes board-lift-1 {
+  25%,
+  75% {
+    scale: 0.72;
+  }
+}
+
+@keyframes art-spin-0 {
+  from {
+    rotate: -180deg;
+  }
+}
+
+@keyframes art-spin-1 {
+  from {
+    rotate: -180deg;
+  }
+}
+
+@keyframes coord-return-0 {
+  from,
+  75% {
+    opacity: 0;
+  }
+}
+
+@keyframes coord-return-1 {
+  from,
+  75% {
+    opacity: 0;
+  }
+}
+
 /* Movement switched off in the Themes dialog: everything snaps into place. */
 .board--still .board__piece {
   transition: none;
@@ -606,6 +697,17 @@
 
   .board__piece {
     transition-delay: 0s !important;
+  }
+
+  .board--turning,
+  .board--turning .board__piece .board__art,
+  .board--turning .coord {
+    animation: none;
+  }
+
+  /* No spin to wait for: the board flips at once and takes taps straight away. */
+  .board--turning {
+    pointer-events: auto;
   }
 }
 

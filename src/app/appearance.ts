@@ -15,6 +15,8 @@ export interface Appearance {
   readonly vibration: boolean
   /** The computer says a few words now and then, in a bubble by its bar (D-60). */
   readonly chatter: boolean
+  /** Two players on one device: the board turns to face whoever moves next (D-65). */
+  readonly turnBoard: boolean
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -23,6 +25,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   sound: IN_APP,
   vibration: true,
   chatter: true,
+  turnBoard: true,
 }
 
 export function loadAppearance(): Appearance {
@@ -36,6 +39,7 @@ export function loadAppearance(): Appearance {
       sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_APPEARANCE.sound,
       vibration: record.vibration !== false,
       chatter: record.chatter !== false,
+      turnBoard: record.turnBoard !== false,
     }
   } catch {
     return DEFAULT_APPEARANCE

@@ -55,6 +55,9 @@ const squareAtPlace = (col: number, row: number, flipped: boolean): Square =>
 
 const VISUAL_ORDER = Array.from({ length: 64 }, (_, index) => index)
 
+/** How long the board takes to turn round when it flips (styles/pieces.css, D-65). */
+const TURN_MS = 600
+
 /** A captured or sacrificed piece, shown for one animation where it stood (styles/pieces.css). */
 interface Ghost {
   readonly piece: Piece
@@ -240,6 +243,17 @@ export function Board({
   // Whether the board has the focus from a tap or click. Then the arrow keys belong to the page,
   // which steps through the game with them (D-59); from the keyboard they move around the board.
   const pointerFocus = useRef(false)
+  // A flip turns the board round (D-65). The count tells one turn from the next, so a turn that
+  // starts before the last one ends still plays from the beginning.
+  const [turn, setTurn] = useState({ flipped, count: 0, turning: false })
+  if (turn.flipped !== flipped) setTurn({ flipped, count: turn.count + 1, turning: animate })
+  useEffect(() => {
+    if (!turn.turning) return
+    const timer = window.setTimeout(() => setTurn((now) => ({ ...now, turning: false })), TURN_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [turn.turning, turn.count])
 
   const targets = new Map<Square, Hint>()
   if (selected !== null) {
@@ -284,8 +298,15 @@ export function Board({
 
   return (
     <div
-      className={`board${interactive ? '' : ' board--inactive'}${animate ? '' : ' board--still'}`}
-      style={{ '--slice-duration': `${SLICE_MS}ms` } as CSSProperties}
+      className={[
+        'board',
+        interactive ? '' : 'board--inactive',
+        animate ? '' : 'board--still',
+        turn.turning ? `board--turning board--turn-${turn.count % 2}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={{ '--slice-duration': `${SLICE_MS}ms`, '--turn-duration': `${TURN_MS}ms` } as CSSProperties}
       onKeyDown={moveFocus}
       onPointerDown={() => {
         pointerFocus.current = true

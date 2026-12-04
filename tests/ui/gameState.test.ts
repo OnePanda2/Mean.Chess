@@ -71,6 +71,9 @@ describe('games against the computer (game state)', () => {
     const state = stateOf(newGame(), { kind: 'friend' })
     expect(gameReducer(state, { type: 'start', opponent: asBlack }).flipped).toBe(true)
     expect(gameReducer(state, { type: 'start', opponent: asWhite }).flipped).toBe(false)
+    // Between friends a new game starts with White at the bottom, however the last one was left (D-65).
+    const turned = gameReducer(state, { type: 'flip' })
+    expect(gameReducer(turned, { type: 'start', opponent: { kind: 'friend' } }).flipped).toBe(false)
     const loaded = gameReducer(stateOf(newGame(), asWhite), { type: 'load', game: newGame(), scenario: null })
     expect(loaded.opponent).toEqual({ kind: 'friend' })
   })

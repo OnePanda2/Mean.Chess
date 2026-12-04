@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PlayApp } from '../../src/app/PlayApp.tsx'
@@ -8,6 +8,9 @@ import { pageTookBack } from '../../src/platform/index.ts'
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
 const moveList = () => within(screen.getByRole('region', { name: 'Moves' }))
 const status = () => within(screen.getByRole('region', { name: 'Game status' }))
+/** The players' bars, top then bottom. */
+const bars = () => [...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Saves a game starting from `fen` the way the app does, so the page resumes it. */
 function resumeFrom(fen: string): void {
@@ -194,9 +197,10 @@ describe('the play page', () => {
   })
 
   it('shows each player above and below the board, with the pieces they took (D-59)', async () => {
+    // The board stays where it is between moves (D-65), so only Flip board turns it here.
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ turnBoard: false }))
     const user = userEvent.setup()
     render(<PlayApp />)
-    const bars = () => [...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))
     // White plays from the bottom; the side to move is marked.
     expect(bars()).toEqual(['Black', 'White, to move'])
     for (const [from, to] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] as const) {
@@ -208,6 +212,44 @@ describe('the play page', () => {
     expect(white.querySelectorAll('.player-bar__group--taken .piece-image--black')).toHaveLength(1)
     expect(white.textContent).toContain('+1')
     await user.click(screen.getByRole('button', { name: 'Flip board' }))
+    expect(bars()).toEqual(['White', 'Black, to move'])
+  })
+
+  it('turns the board to face whoever moves next, between friends on one device (D-65)', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    expect(bars()).toEqual(['Black', 'White, to move'])
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    // White sees the move land first; then the board turns round for Black.
+    expect(bars()).toEqual(['Black, to move', 'White'])
+    await waitFor(() => expect(bars()).toEqual(['White', 'Black, to move']))
+    expect(document.querySelector('.board')?.classList).toContain('board--turning')
+    await user.click(square('e7'))
+    await user.click(square('e5'))
+    await waitFor(() => expect(bars()).toEqual(['Black', 'White, to move']))
+    // Flip board still works, on top of the turning: it puts the side to move at the top.
+    await user.click(screen.getByRole('button', { name: 'Flip board' }))
+    expect(bars()).toEqual(['White, to move', 'Black'])
+  })
+
+  it('keeps the board still when turning is off in the Themes dialog (D-65)', async () => {
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ turnBoard: false }))
+    const user = userEvent.setup()
+    const first = render(<PlayApp />)
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    await pause(900)
+    expect(bars()).toEqual(['Black, to move', 'White'])
+    expect(document.querySelector('.board--turning')).toBeNull()
+    // Switched back on, it faces the player to move at once.
+    await user.click(screen.getByRole('button', { name: /Theme/ }))
+    await user.click(screen.getByRole('checkbox', { name: 'Turn the board for each player' }))
+    expect(bars()).toEqual(['White', 'Black, to move'])
+    first.unmount()
+
+    // A game reopened with Black to move opens facing Black.
+    render(<PlayApp />)
     expect(bars()).toEqual(['White', 'Black, to move'])
   })
 

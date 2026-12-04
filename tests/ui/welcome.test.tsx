@@ -7,6 +7,8 @@ import { exportGame, newGame, play } from '../../src/engine/index.ts'
 
 const choices = () => within(screen.getByRole('navigation', { name: 'Get started' }))
 const card = (name: RegExp) => choices().getByRole('link', { name })
+const COMPUTER = 'Play the computer|/play/?new=computer'
+const FRIEND_HERE = 'Play a friend here|/play/?new=friend'
 const playButton = () => choices().getByRole('button', { name: /^Play/ })
 /** The links in the Play dialog, in order: "title|href". */
 const offered = () =>
@@ -43,7 +45,6 @@ describe('the welcome page', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Mean Chess')
     expect(card(/^Start here.*Tutorial/).getAttribute('href')).toBe('/tutorial/')
     expect(card(/Learn how to play/).textContent).toContain(`${LESSONS.length} short lessons`)
-    expect(card(/^Play/).getAttribute('href')).toBe('/play/?new=choose')
     expect(screen.getByRole('link', { name: 'Read the full rules →' }).getAttribute('href')).toBe('/rules/')
   })
 
@@ -56,7 +57,7 @@ describe('the welcome page', () => {
     )
     expect(playButton().textContent).toContain('Continue your game or start a new one')
     await user.click(playButton())
-    expect(offered()).toEqual(['Play the computer|/play/?new=computer', 'Continue your game|/play/'])
+    expect(offered()).toEqual([COMPUTER, FRIEND_HERE, 'Continue your game|/play/'])
     const dialog = within(screen.getByRole('dialog', { name: 'Play' }))
     expect(dialog.getByRole('link', { name: /Continue your game/ }).textContent).toContain(
       'Computer (Mean). Your move.',
@@ -70,9 +71,9 @@ describe('the welcome page', () => {
     const user = userEvent.setup()
     const OnlineWelcome = await withOnline()
     const first = render(<OnlineWelcome />)
-    expect(playButton().textContent).toContain('Online or against the computer')
+    expect(playButton().textContent).toContain('Online, the computer or a friend here')
     await user.click(playButton())
-    expect(offered()).toEqual(['Play online|/online/', 'Play the computer|/play/?new=computer'])
+    expect(offered()).toEqual(['Play online|/online/', COMPUTER, FRIEND_HERE])
     await user.click(within(screen.getByRole('dialog', { name: 'Play' })).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     first.unmount()
@@ -81,11 +82,7 @@ describe('the welcome page', () => {
     window.sessionStorage.setItem('mean-chess:resume-asked:v1', '1')
     render(<OnlineWelcome />)
     await user.click(playButton())
-    expect(offered()).toEqual([
-      'Play online|/online/',
-      'Play the computer|/play/?new=computer',
-      'Continue your game|/play/',
-    ])
+    expect(offered()).toEqual(['Play online|/online/', COMPUTER, FRIEND_HERE, 'Continue your game|/play/'])
     expect(screen.getByRole('link', { name: /Continue your game/ }).textContent).toContain(
       'Friend on this device. Black to move.',
     )
@@ -112,7 +109,7 @@ describe('the welcome page', () => {
     await user.click(dialog.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await user.click(playButton())
-    expect(offered()).toEqual(['Play the computer|/play/?new=computer', 'Continue your game|/play/'])
+    expect(offered()).toEqual([COMPUTER, FRIEND_HERE, 'Continue your game|/play/'])
     // Back on the welcome page in the same visit: not asked again.
     first.unmount()
     render(<WelcomeApp />)
@@ -128,11 +125,16 @@ describe('the welcome page', () => {
     expect(dialog.getByRole('link', { name: 'New game' }).getAttribute('href')).toBe('/play/?new=friend')
   })
 
-  it('asks nothing when there is no unfinished game', () => {
+  it('asks nothing when there is no unfinished game, and Play offers the computer or a friend here (D-65)', async () => {
+    const user = userEvent.setup()
     render(<WelcomeApp />)
     expect(screen.queryByRole('dialog')).toBeNull()
-    // Only the computer to offer (no game server in this build): Play goes straight to New game.
-    expect(card(/^Play/).getAttribute('href')).toBe('/play/?new=choose')
+    // No game server in this build and no game to continue: still a choice, so Play is a button.
+    expect(playButton().textContent).toContain('The computer or a friend here')
+    await user.click(playButton())
+    expect(offered()).toEqual([COMPUTER, FRIEND_HERE])
+    const dialog = within(screen.getByRole('dialog', { name: 'Play' }))
+    expect(dialog.getByRole('link', { name: /Play a friend here/ }).textContent).toContain('Take turns on this device')
   })
 
   it('shows where the player is in the tutorial', () => {
