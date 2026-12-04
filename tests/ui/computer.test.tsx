@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { PlayApp } from '../../src/app/PlayApp.tsx'
+import { LINES } from '../../src/app/chatter.ts'
 import { ComputerContext, inlineClient } from '../../src/app/computer.ts'
 import type { Opponent } from '../../src/app/opponent.ts'
 import { exportGame, newGame, parseMeanFen, play } from '../../src/engine/index.ts'
@@ -211,5 +212,96 @@ describe('playing the computer', () => {
     renderPage()
     const dialog = screen.getByRole('dialog', { name: 'New game' })
     expect(within(dialog).getByRole('radio', { name: /A friend/ })).toHaveProperty('checked', true)
+  })
+})
+
+/** What a phone's browser says about the screen: narrower than 1000px (the Options sheet, D-59). */
+function asPhone(): void {
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia
+}
+
+describe('hints and the computer’s voice (D-60)', () => {
+  afterEach(() => {
+    // jsdom has no matchMedia of its own.
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  it('suggests a move: its squares are marked until it is played, and the computer comments', async () => {
+    const user = userEvent.setup()
+    resumeAgainstComputer(ROYAL_WIN, AUTO_NICE)
+    renderPage()
+    await user.click(button('Hint'))
+    await screen.findByText('Hint: the king from h1 to f3.', {}, { timeout: 5_000 })
+    expect(square('h1').className).toContain('square--suggested')
+    expect(square('f3').className).toContain('square--suggested')
+    expect(square('h1').getAttribute('aria-label')).toContain('hint: move this piece')
+    expect(button('Hint')).toHaveProperty('disabled', true)
+    expect(screen.getByText((text) => LINES.nice.hint.includes(text))).toBeTruthy()
+    await user.click(square('h1'))
+    await user.click(square('f3'))
+    expect(document.querySelector('.square--suggested')).toBeNull()
+  })
+
+  it('keeps quiet when the player turned that off', async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ chatter: false }))
+    resumeAgainstComputer(ROYAL_WIN, AUTO_NICE)
+    renderPage()
+    await user.click(button('Hint'))
+    await screen.findByText('Hint: the king from h1 to f3.', {}, { timeout: 5_000 })
+    expect(screen.queryByText((text) => LINES.nice.hint.includes(text))).toBeNull()
+  })
+
+  it('greets a game left unfinished', async () => {
+    resumeAgainstComputer(
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      { kind: 'computer', level: 'ruthless', human: 'white' },
+      ['e2e4', 'e7e5'],
+    )
+    renderPage()
+    expect(await screen.findByText((text) => LINES.ruthless.resume.includes(text))).toBeTruthy()
+  })
+
+  it('on a phone: Options, Resign, Hint, Undo, ‹ › under the board, and no move count', async () => {
+    const user = userEvent.setup()
+    asPhone()
+    resumeAgainstComputer(
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      { kind: 'computer', level: 'nice', human: 'white' },
+      ['e2e4', 'e7e5'],
+    )
+    renderPage()
+    // A short header, as in other chess apps: home, the name, settings.
+    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/')
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull()
+    const bar = within(screen.getByRole('group', { name: 'Game actions' }))
+    expect(bar.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+      'Options',
+      'Resign',
+      'Hint',
+      'Undo',
+      'Previous move',
+      'Next move',
+    ])
+    // Undo and Resign are in the bar, so the Options sheet leaves them out.
+    const controls = within(screen.getByRole('group', { name: 'Game controls' }))
+    expect(controls.queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(controls.queryByRole('button', { name: 'Resign' })).toBeNull()
+    // Looking back says nothing on screen; screen readers still hear where they are.
+    await user.click(bar.getByRole('button', { name: 'Previous move' }))
+    expect(screen.queryByText(/^After move/)).toBeNull()
+    expect(screen.getByText('Looking back: after move 1 of 2.')).toBeTruthy()
+    await user.click(bar.getByRole('button', { name: 'Next move' }))
+    // Resigning turns Resign into New game.
+    await user.click(bar.getByRole('button', { name: 'Resign' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Resign this game?' })).getByRole('button', { name: 'Resign' }))
+    expect(bar.getByRole('button', { name: 'New game' })).toBeTruthy()
+    expect(bar.queryByRole('button', { name: 'Resign' })).toBeNull()
   })
 })

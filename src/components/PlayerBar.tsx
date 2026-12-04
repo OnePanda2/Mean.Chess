@@ -39,13 +39,24 @@ export interface PlayerBarProps {
   readonly lead: number
   readonly toMove: boolean
   readonly thinking?: boolean
+  /** What the computer just said (D-60), with a key that changes with each new line. */
+  readonly speech?: { readonly key: number; readonly text: string } | null
 }
 
 /**
  * A player's strip above or below the board (D-59): who they are, whose turn it is, the enemy pieces
  * they have taken, and their own pieces their king has eaten (in red).
  */
-export function PlayerBar({ color, name, detail = null, spoils, lead, toMove, thinking = false }: PlayerBarProps) {
+export function PlayerBar({
+  color,
+  name,
+  detail = null,
+  spoils,
+  lead,
+  toMove,
+  thinking = false,
+  speech = null,
+}: PlayerBarProps) {
   const avatar: Piece = { id: `avatar-${color}`, color, type: 'king' }
   const summary = [
     spoils.taken.length > 0 ? `Took ${described(spoils.taken)}.` : '',
@@ -87,6 +98,13 @@ export function PlayerBar({ color, name, detail = null, spoils, lead, toMove, th
             {lead > 0 && <span className="player-bar__lead">+{lead}</span>}
           </span>
         </span>
+      </span>
+      <span className="player-bar__speech-slot" aria-live="polite">
+        {speech && (
+          <span key={speech.key} className="player-bar__speech">
+            {speech.text}
+          </span>
+        )}
       </span>
     </div>
   )

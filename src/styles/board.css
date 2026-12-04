@@ -94,6 +94,17 @@
   background: var(--highlight-selected);
 }
 
+/* A hint's move (D-60): both squares ringed, whatever else marks them. */
+.square--suggested::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 max(3px, 0.5vmin) var(--hint-ring, #3fa7d6);
+  background: color-mix(in srgb, var(--hint-ring, #3fa7d6) 30%, transparent);
+  pointer-events: none;
+}
+
 .square--check::before {
   content: '';
   position: absolute;

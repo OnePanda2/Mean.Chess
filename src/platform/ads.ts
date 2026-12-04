@@ -46,25 +46,37 @@ function saveCounter(counter: AdCounter): void {
   }
 }
 
-/** Called once per page by startPlatform: no banner until the page asks for one. */
+/** Whether this page shows a banner now (the welcome page, the rules, the tutorial's last page). */
+let pageBanner = false
+
+/**
+ * Called once per page by startPlatform: no banner until the page asks for one. A banner left over
+ * from the previous page is removed here, even one that page never heard was shown (native.ts).
+ */
 export function startAds(): void {
   if (!IN_APP) return
   run((module) => module.removeBanner())
-  // Hide it the moment the player leaves, so it never shows over the next page while that loads.
+  // Gone the moment the player leaves, so it never shows over the next page while that loads.
   window.addEventListener('pagehide', () => {
-    run((module) => module.hideBanner())
+    run((module) => module.removeBanner())
+  })
+  // A page brought back from the browser's memory (not reloaded) asks for its banner again.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && pageBanner) run((module) => module.showBanner(AD_UNITS))
   })
 }
 
 /** The welcome page, the rules page and the tutorial's last page show a banner at the bottom. */
 export function showBanner(): void {
   if (!IN_APP) return
+  pageBanner = true
   run((module) => module.showBanner(AD_UNITS))
 }
 
 /** The page no longer shows a banner (the tutorial moving from its last page back to a lesson). */
 export function removeBanner(): void {
   if (!IN_APP) return
+  pageBanner = false
   run((module) => module.removeBanner())
 }
 

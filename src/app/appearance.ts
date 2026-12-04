@@ -13,9 +13,17 @@ export interface Appearance {
   readonly sound: boolean
   /** Vibrate on moves (the app only). */
   readonly vibration: boolean
+  /** The computer says a few words now and then, in a bubble by its bar (D-60). */
+  readonly chatter: boolean
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: DEFAULT_THEME, animations: true, sound: IN_APP, vibration: true }
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: DEFAULT_THEME,
+  animations: true,
+  sound: IN_APP,
+  vibration: true,
+  chatter: true,
+}
 
 export function loadAppearance(): Appearance {
   try {
@@ -27,6 +35,7 @@ export function loadAppearance(): Appearance {
       animations: record.animations !== false,
       sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_APPEARANCE.sound,
       vibration: record.vibration !== false,
+      chatter: record.chatter !== false,
     }
   } catch {
     return DEFAULT_APPEARANCE

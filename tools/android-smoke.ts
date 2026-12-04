@@ -371,15 +371,41 @@ await step('game screen: fits the phone, nothing scrolls', async () => {
   return `board ${String(Math.round(layout.board))} of ${String(layout.width)} px wide; page ${String(layout.scroll)} of ${String(layout.height)} px high`
 })
 
+await step('game screen: Options, Resign, Hint, Undo, ‹ › under the board', async () => {
+  const labels = await page().evaluate<string[]>(
+    `[...document.querySelectorAll('.play__toolbar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim())`,
+  )
+  const expected = ['Options', 'Resign', 'Hint', 'Undo', 'Previous move', 'Next move']
+  if (labels.join() !== expected.join()) throw new Error(`the bar holds ${labels.join(', ')}`)
+  return labels.join(', ')
+})
+
 await step('game screen: ‹ shows the position before, › returns', async () => {
   await click('button[aria-label="Previous move"]')
-  const line = await waitFor('the history line', () => page().evaluate<string | null>(`document.querySelector('.status-line--history')?.textContent ?? null`))
+  // No move count on a phone (D-60): the gold › says the board is behind; screen readers hear where.
+  const line = await waitFor('the gold ›', () =>
+    page().evaluate<string | null>(
+      `document.querySelector('.toolbar-button--behind') ? [...document.querySelectorAll('[aria-live]')].map((e) => e.textContent).find((t) => t.startsWith('Looking back')) ?? null : null`,
+    ),
+  )
   // The CI emulator draws slowly (software graphics): give the screen time to catch up.
   await sleep(1_500)
   await shot('03b-looking-back')
   await click('button[aria-label="Next move"]')
-  await waitFor('the game again', async () => ((await page().evaluate<boolean>(`!document.querySelector('.status-line--history')`)) ? true : null))
+  await waitFor('the game again', async () => ((await page().evaluate<boolean>(`!document.querySelector('.toolbar-button--behind')`)) ? true : null))
   return line
+})
+
+await step('game screen: Hint marks a move, and the computer says something', async () => {
+  await click('.play__toolbar button', 'Hint')
+  const marked = await waitFor('the hint', async () => {
+    const count = await page().evaluate<number>(`document.querySelectorAll('.square--suggested').length`)
+    return count === 2 ? count : null
+  }, 30_000)
+  const said = await page().evaluate<string>(`document.querySelector('.player-bar__speech')?.textContent ?? ''`)
+  await sleep(1_000)
+  await shot('03e-hint')
+  return `${String(marked)} squares marked; the computer said "${said}"`
 })
 
 await step('game screen: the Options sheet, closed by back', async () => {
@@ -394,7 +420,8 @@ await step('game screen: the Options sheet, closed by back', async () => {
     return { top: box.top, height: box.height, screen: innerHeight, opacity: style.opacity, transform: style.transform, buttons: sheet.querySelectorAll('.controls button').length }
   })()`)
   await shot('03c-options-sheet')
-  if (sheet.opacity !== '1' || sheet.top < 0 || sheet.top > sheet.screen - 200 || sheet.buttons !== 7) {
+  // New game, Flip board, Draw, Scenarios, Rules: Undo and Resign are in the bar (D-60).
+  if (sheet.opacity !== '1' || sheet.top < 0 || sheet.top > sheet.screen - 200 || sheet.buttons !== 5) {
     throw new Error(`the sheet is not on screen: ${JSON.stringify(sheet)}`)
   }
   pressBack()
@@ -451,6 +478,15 @@ await step('storage survives closing the app', async () => {
   await launch()
   const after = await savedKeys()
   if (after.join() !== keysBefore.join()) throw new Error(`before ${keysBefore.join()} after ${after.join()}`)
+  // The game was left unfinished: the welcome page offers to continue it or start a new one (D-60).
+  const asked = await waitFor('the Welcome back question', () =>
+    page().evaluate<string | null>(
+      `[...document.querySelectorAll('[role="dialog"] a')].map((a) => a.textContent).join(' / ') || null`,
+    ),
+  )
+  await sleep(800)
+  await shot('08a-welcome-back')
+  if (asked !== 'Continue game / New game') throw new Error(`asked: ${asked}`)
   await navigate('/play/index.html', '/play/index.html')
   const e4 = await page().evaluate<string>(`[...document.querySelectorAll('.board__squares [aria-label]')].map((e) => e.getAttribute('aria-label')).find((l) => l.startsWith('e4,')) ?? ''`)
   if (!/white/i.test(e4)) throw new Error(`the saved game is gone: e4 is "${e4}"`)
@@ -518,13 +554,14 @@ await step('app shell: edge to edge, safe areas', async () => {
 })
 
 await step('settings: sound and vibration switches', async () => {
-  await click('button.topbar__theme')
+  // The game screen's short header (D-60): ← home, the name, settings.
+  await click('header button[aria-label="Settings"]')
   await waitFor('the Themes dialog', async () => ((await dialogOpen()) ? true : null), 10_000)
   const text = await page().evaluate<string>(`document.querySelector('[role="dialog"]').textContent`)
   await sleep(400)
   await shot('10-settings-dialog')
-  for (const label of ['Sound effects', 'Vibrate on moves']) if (!text.includes(label)) throw new Error(`no "${label}" switch`)
-  return 'both switches shown'
+  for (const label of ['Sound effects', 'Vibrate on moves', 'The computer talks']) if (!text.includes(label)) throw new Error(`no "${label}" switch`)
+  return 'all three switches shown'
 })
 
 await step('back button: closes the dialog first', async () => {
@@ -586,6 +623,12 @@ function adLog(): string {
 const bannerSpace = () =>
   page().evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue('--ad-banner').trim()`)
 
+/**
+ * Whether Google's banner view is in the app's window. The banner is a native view over the page, so
+ * the page itself can't tell (its --ad-banner space only says what it made room for).
+ */
+const nativeBanner = () => adb('shell', 'dumpsys', 'activity', 'top').includes('com.google.android.gms.ads.AdView')
+
 await step('ads: a test banner at the bottom of the welcome page', async () => {
   await navigate('/', '/')
   const space = await waitFor(
@@ -598,6 +641,8 @@ await step('ads: a test banner at the bottom of the welcome page', async () => {
   )
   await sleep(1_500)
   await shot('15-welcome-banner')
+  // Proves the native check below can see a banner at all.
+  if (!nativeBanner()) throw new Error('the page made room for a banner, but no banner view is in the window')
   const padding = await page().evaluate<string>('getComputedStyle(document.body).paddingBottom')
   return `banner ${space} high; the page keeps ${padding} free at the bottom`
 })
@@ -608,7 +653,23 @@ await step('ads: no banner while a game is on screen', async () => {
   await shot('16-play-no-banner')
   const space = await bannerSpace()
   if (Number.parseFloat(space) > 0) throw new Error(`the play page made room for a banner: ${space}`)
-  return 'no banner space on the play page'
+  if (nativeBanner()) throw new Error('a banner view is still in the window over the game')
+  return 'no banner view and no banner space on the play page'
+})
+
+await step('ads: a banner arriving late over a game is taken away', async () => {
+  // What a page left mid-request does: its banner shows up after the next page has opened.
+  await page().evaluate(`window.Capacitor.nativePromise('AdMob', 'showBanner', {
+    adId: 'ca-app-pub-3940256099942544/9214589741', adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER',
+    margin: 0, isTesting: true }).catch(() => undefined)`)
+  const appeared = await waitFor('the late banner view', () => (nativeBanner() ? true : null), 5_000).catch(() => false)
+  const started = Date.now()
+  await waitFor('the late banner to be taken away', () => (nativeBanner() ? null : true), 30_000)
+  await shot('16b-late-banner-removed')
+  const space = await bannerSpace()
+  if (Number.parseFloat(space) > 0) throw new Error(`the play page made room for the late banner: ${space}`)
+  const seconds = ((Date.now() - started) / 1000).toFixed(1)
+  return appeared ? `the banner view appeared and was gone ${seconds} s later` : 'no banner view appeared'
 })
 
 await step('ads: a full-screen ad only when the next game starts', async () => {

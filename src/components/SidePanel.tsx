@@ -28,7 +28,8 @@ function turnAndStatus(game: GameRecord, analysis: PositionAnalysis, sideToMove:
 
 /**
  * The phone's one line under the board (D-59): a warning about the player's king, a message from the
- * computer or the hovered move's explanation when there is one, otherwise whose turn it is.
+ * computer or the hovered move's explanation when there is one. Whose turn it is shows on the player
+ * bars, as in other chess apps, so otherwise the line stays empty (D-60).
  */
 export function StatusLine({
   game,
@@ -45,7 +46,7 @@ export function StatusLine({
   readonly opponent: Opponent
   readonly notice: string | null
 }) {
-  const { turn, status } = turnAndStatus(game, analysis, sideToMove, opponent)
+  const { status } = turnAndStatus(game, analysis, sideToMove, opponent)
   const message = status ?? (hint ? { tone: 'hint', title: hint.title, detail: hint.detail } : null)
   if (message) {
     return (
@@ -55,7 +56,7 @@ export function StatusLine({
       </div>
     )
   }
-  return <p className="status-line status-line--turn">{notice ?? turn}</p>
+  return notice ? <p className="status-line status-line--turn">{notice}</p> : null
 }
 
 export function StatusPanel({

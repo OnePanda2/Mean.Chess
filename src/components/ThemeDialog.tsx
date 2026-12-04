@@ -74,6 +74,14 @@ export function ThemeDialog({
         />
         <span>Sound effects</span>
       </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={appearance.chatter}
+          onChange={(event) => onChange({ ...appearance, chatter: event.target.checked })}
+        />
+        <span>The computer talks</span>
+      </label>
       {IN_APP && (
         <label className="toggle">
           <input

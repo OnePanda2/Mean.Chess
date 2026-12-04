@@ -75,37 +75,36 @@ function bannerSpace(height: number): void {
   document.documentElement.style.setProperty('--ad-banner', `${String(Math.max(0, Math.round(height)))}px`)
 }
 
-let listening: Promise<unknown> | null = null
-
 /**
- * Whether a banner exists in the app (shown or hidden). It outlives the page that showed it, so it is
- * kept in session storage; hiding or removing a banner that doesn't exist would be an error.
+ * The banner is a native view: it outlives the page that asked for it. A page can be left while its
+ * banner request is still on its way (Google's consent check and setup take a second or two), and
+ * then the answer that the banner was shown never reaches it. So nothing here trusts what an earlier
+ * page knew: every page that shows no banner removes whatever banner there is (removing none is
+ * harmless), and removes again any banner that appears after it opened.
  */
-const BANNER_KEY = 'mean-chess:banner:v1'
+let wanted = 0
+let request = 0
+let watching: Promise<unknown> | null = null
 
-function bannerExists(): boolean {
-  try {
-    return window.sessionStorage.getItem(BANNER_KEY) !== null
-  } catch {
-    return true
-  }
-}
-
-function setBannerExists(exists: boolean): void {
-  try {
-    if (exists) window.sessionStorage.setItem(BANNER_KEY, '1')
-    else window.sessionStorage.removeItem(BANNER_KEY)
-  } catch {
-    // Without session storage the next page may try to remove a banner twice: harmless.
-  }
+function watchBanner(): Promise<unknown> {
+  watching ??= AdMob.addListener(BannerAdPluginEvents.SizeChanged, (size) => {
+    if (wanted !== 0) {
+      bannerSpace(size.height)
+    } else if (size.height > 0) {
+      // A banner this page never asked for, from a request the previous page sent as it closed.
+      void AdMob.removeBanner().catch(() => undefined)
+    }
+  })
+  return watching
 }
 
 export async function showBanner(units: AdUnits): Promise<void> {
+  const mine = ++request
+  wanted = mine
   if (!(await ready(units))) return
-  listening ??= AdMob.addListener(BannerAdPluginEvents.SizeChanged, (size) => {
-    bannerSpace(size.height)
-  })
-  await listening
+  await watchBanner()
+  // The page stopped wanting a banner while Google was getting ready (the tutorial's last page left).
+  if (wanted !== mine) return
   await AdMob.showBanner({
     adId: units.banner,
     adSize: BannerAdSize.ADAPTIVE_BANNER,
@@ -113,19 +112,16 @@ export async function showBanner(units: AdUnits): Promise<void> {
     margin: 0,
     isTesting: units.testing,
   })
-  setBannerExists(true)
 }
 
-export async function hideBanner(): Promise<void> {
-  bannerSpace(0)
-  if (bannerExists()) await AdMob.hideBanner()
-}
-
+/** No banner on this page: takes away any banner there is, now and if one turns up later. */
 export async function removeBanner(): Promise<void> {
+  wanted = 0
   bannerSpace(0)
-  if (!bannerExists()) return
-  setBannerExists(false)
-  await AdMob.removeBanner()
+  // Sent before anything is awaited: a page that is closing still gets the call out.
+  const removed = AdMob.removeBanner()
+  await watchBanner()
+  await removed
 }
 
 let interstitial: Promise<boolean> | null = null

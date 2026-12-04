@@ -1,5 +1,5 @@
 import { RULES_VERSION } from '../engine/index.ts'
-import { CrownIcon, PaletteIcon } from './Icons.tsx'
+import { BackIcon, CrownIcon, GearIcon, PaletteIcon } from './Icons.tsx'
 import { pageHref } from '../app/pages.ts'
 
 const REPOSITORY = 'https://github.com/OnePanda2/Mean.Chess'
@@ -7,10 +7,31 @@ const REPOSITORY = 'https://github.com/OnePanda2/Mean.Chess'
 export function TopBar({
   current,
   onTheme,
+  game = false,
 }: {
   readonly current: 'welcome' | 'play' | 'tutorial' | 'rules' | 'privacy'
   readonly onTheme: () => void
+  /** The game screen on a phone: ← home, the name, settings, as other chess apps have it (D-60). */
+  readonly game?: boolean
 }) {
+  if (game) {
+    return (
+      <header className="topbar topbar--game">
+        <a className="topbar__icon" href="/" aria-label="Home">
+          <BackIcon />
+        </a>
+        <span className="topbar__brand">
+          <span className="topbar__logo">
+            <CrownIcon />
+          </span>
+          <span className="topbar__title">Mean Chess</span>
+        </span>
+        <button type="button" className="topbar__icon" aria-label="Settings" onClick={onTheme}>
+          <GearIcon />
+        </button>
+      </header>
+    )
+  }
   return (
     <header className="topbar">
       <a className="topbar__brand" href="/" aria-label="Mean Chess home">

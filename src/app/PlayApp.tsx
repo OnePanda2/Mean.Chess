@@ -11,14 +11,18 @@ import {
   analyze,
   currentPosition,
   exportGame,
+  findMove,
   legalMoves,
   newGame,
   parseMeanFen,
+  pieceName,
+  squareName,
   toMeanFen,
   toUci,
   type Color,
   type Explanation,
   type GameRecord,
+  type Move,
   type Outcome,
   type Square,
 } from '../engine/index.ts'
@@ -31,20 +35,22 @@ import { ScenarioLab } from '../components/ScenarioLab.tsx'
 import { NewGameDialog } from '../components/NewGameDialog.tsx'
 import { ThemeDialog } from '../components/ThemeDialog.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
-import { ChevronIcon, MenuIcon } from '../components/Icons.tsx'
+import { BulbIcon, ChevronIcon, FlagIcon, MenuIcon, PlusIcon, UndoIcon } from '../components/Icons.tsx'
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
 import { useAppearance } from './appearance.ts'
+import { endEvent, lineFor, moveEvent, type ChatterEvent } from './chatter.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
 import { setBackHandler } from '../platform/index.ts'
 import { gameFinished } from '../platform/review.ts'
 import { recordResult, resultFor, type Skill } from './autoLevel.ts'
 import { useComputer } from './computer.ts'
 import { endingBadges, endingTimeline } from './ending.ts'
-import { canUndo, computerToMove, createState, gameReducer, type GameState } from './gameState.ts'
+import { canUndo, computerToMove, createState, gameReducer, type GameState, type Transition } from './gameState.ts'
 import { useHistory } from './history.ts'
 import { materialLead, spoilsOf } from './material.ts'
 import { FRIEND, LEVEL_TEXT, computerColor, type Opponent } from './opponent.ts'
+import type { Level } from '../ai/levels.ts'
 import { findScenario, type Scenario } from './scenarios.ts'
 import {
   loadOpponent,
@@ -98,6 +104,15 @@ function prefersReducedMotion(): boolean {
   } catch {
     return false
   }
+}
+
+/** How long the computer's speech bubble stays (D-60). */
+const SPEECH_MS = 4_000
+
+/** A hint asked for in one position of the game, and the move it found (null while it looks). */
+interface HintAsk {
+  readonly game: GameRecord
+  readonly move: Move | null
 }
 
 /** Below this width the game fills one screen and the panel becomes the Options sheet (D-59). */
@@ -177,6 +192,11 @@ export function PlayApp() {
   // The Options sheet: the side panel, opened over the game on phones (D-59).
   const [sheet, setSheet] = useState(false)
   const sheetOpen = compact && sheet
+  // A hint (D-60): asked for in one position, shown on the board until the game moves on.
+  const [hintAsk, setHintAsk] = useState<HintAsk | null>(null)
+  // What the computer last said (D-60).
+  const [speech, setSpeech] = useState<{ readonly key: number; readonly text: string } | null>(null)
+  const spoken = useRef(0)
 
   const { game, opponent } = state
   const settled = useMemo(() => settledSkill(skill, game, opponent), [skill, game, opponent])
@@ -203,6 +223,10 @@ export function PlayApp() {
   const hint = hover?.selected === state.selected && hover.ply === game.moves.length ? hover.explanation : null
   const notice =
     !over && state.drawDeclinedAt === game.moves.length ? 'The computer declines your draw offer.' : null
+  const hinting = hintAsk !== null && hintAsk.game === game && hintAsk.move === null
+  const suggestion = hintAsk !== null && hintAsk.game === game ? hintAsk.move : null
+  const yourTurn = opponent.kind === 'computer' && position.sideToMove === opponent.human
+  const canHint = yourTurn && !over && !thinking && !hinting && suggestion === null
 
   useEffect(() => {
     saveGameLocally(game)
@@ -262,6 +286,45 @@ export function PlayApp() {
       computer.cancel()
     }
   }, [thinking, level, game, computer])
+  // The computer's speech bubble fades after a few seconds (D-60).
+  useEffect(() => {
+    if (!speech) return
+    const timer = setTimeout(() => {
+      setSpeech(null)
+    }, SPEECH_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [speech])
+  // It reacts to the big moments of the game: checks, kings eating their own, pieces taken, undo.
+  const heard = useRef(state.transition.id)
+  const onTransition = useEffectEvent((transition: Transition): void => {
+    if (transition.id === heard.current) return
+    heard.current = transition.id
+    const color = computerColor(opponent)
+    if (color === null || game.outcome) return
+    if (transition.kind === 'undo') speak('undo')
+    else if (transition.kind === 'move' && transition.move) {
+      const event = moveEvent(transition.move, color, analysis.inCheck)
+      if (event) speak(event)
+    }
+  })
+  useEffect(() => {
+    onTransition(state.transition)
+  }, [state.transition])
+  // A game left unfinished and opened again: the computer notices.
+  const onOpen = useEffectEvent((): void => {
+    if (requested || state.scenario || game.outcome || game.moves.length === 0) return
+    speak('resume')
+  })
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onOpen()
+    }, 600)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [])
   // Phones: the game fills the screen and never scrolls away (layout.css, D-59).
   useEffect(() => {
     document.documentElement.classList.add('game-screen')
@@ -323,6 +386,44 @@ export function PlayApp() {
     }
   }, [])
 
+  /** The computer says a line (D-60), unless the player turned that off or plays a friend. */
+  function speak(
+    event: ChatterEvent,
+    level: Level | null = opponent.kind === 'computer' ? opponent.level : null,
+  ): void {
+    if (level === null || !appearance.chatter) return
+    spoken.current += 1
+    setSpeech({ key: spoken.current, text: lineFor(level, event, Math.floor(Math.random() * 1_000)) })
+  }
+
+  /** The computer suggests a move for the player (D-60): its two squares are marked on the board. */
+  function askHint(): void {
+    if (!canHint) return
+    history.toLive()
+    if (state.selected !== null) dispatch({ type: 'deselect' })
+    const asked = game
+    setHintAsk({ game: asked, move: null })
+    const forget = (): void => {
+      setHintAsk((current) => (current?.game === asked ? null : current))
+    }
+    computer
+      .move({ start: toMeanFen(asked.start), moves: asked.moves.map(toUci), level: 'ruthless', seed: 1 })
+      .then((reply) => {
+        const move = findMove(legalMoves(currentPosition(asked)), reply.move)
+        if (!move) {
+          forget()
+          return
+        }
+        setHintAsk((current) => (current?.game === asked ? { game: asked, move } : current))
+        speak('hint')
+      })
+      .catch(forget)
+  }
+
+  function undoMove(): void {
+    dispatch({ type: 'undo' })
+  }
+
   /** One move back. A piece picked up in the game is put down first. */
   function stepBack(): void {
     if (state.selected !== null) dispatch({ type: 'deselect' })
@@ -374,6 +475,7 @@ export function PlayApp() {
     // An Auto game takes its level from the record, including the game just finished.
     const chosen = next.kind === 'computer' && next.auto === true ? { ...next, level: settled.level } : next
     dispatch({ type: 'start', opponent: chosen })
+    speak('start', chosen.kind === 'computer' ? chosen.level : null)
     setDialog('none')
     setHover(null)
     showBoard()
@@ -416,6 +518,16 @@ export function PlayApp() {
     gameOverShown()
     gameFinished(opponent.kind === 'computer' && resultFor(outcome, opponent.human) === 'win')
   }, [showResult, game.outcome, opponent])
+  const endSaid = useRef<Outcome | null>(reopenedOutcome)
+  const onEnding = useEffectEvent((outcome: Outcome): void => {
+    if (endSaid.current === outcome) return
+    endSaid.current = outcome
+    const color = computerColor(opponent)
+    if (color !== null) speak(endEvent(outcome, color))
+  })
+  useEffect(() => {
+    if (game.outcome && reached !== null) onEnding(game.outcome)
+  }, [game.outcome, reached])
   const ending: BoardEnding | null =
     game.outcome && timeline
       ? {
@@ -425,13 +537,20 @@ export function PlayApp() {
         }
       : null
   const lastNotation = state.notation.at(-1) ?? ''
-  const announcement = game.outcome
-    ? `${outcomeTitle(game.outcome, opponent)}.`
-    : opponent.kind === 'friend'
-      ? `${lastMove ? `${lastNotation}. ` : ''}${sideName(position.sideToMove)} to move.`
-      : thinking
-        ? `${lastMove ? `${lastNotation}. ` : ''}The computer is thinking.`
-        : `${lastMove ? `The computer played ${lastNotation}. ` : ''}Your move.`
+  const looking =
+    history.ply === 0 ? 'the starting position' : `after move ${String(history.ply)} of ${String(game.moves.length)}`
+  const played = lastMove ? `${lastNotation}. ` : ''
+  const announcement = !history.live
+    ? `Looking back: ${looking}.`
+    : suggestion
+      ? `Hint: the ${pieceName(suggestion.piece)} from ${squareName(suggestion.from)} to ${squareName(suggestion.to)}.`
+      : game.outcome
+        ? `${outcomeTitle(game.outcome, opponent)}.`
+        : opponent.kind === 'friend'
+          ? `${played}${sideName(position.sideToMove)} to move.`
+          : thinking
+            ? `${played}The computer is thinking.`
+            : `${lastMove ? `The computer played ${lastNotation}. ` : ''}Your move.`
 
   const topColor: Color = state.flipped ? 'white' : 'black'
   const bottomColor: Color = state.flipped ? 'black' : 'white'
@@ -447,6 +566,7 @@ export function PlayApp() {
         lead={materialLead(shown, color)}
         toMove={!over && position.sideToMove === color}
         thinking={thinkingColor === color}
+        speech={appearance.chatter && color === computerColor(opponent) ? speech : null}
       />
     )
   }
@@ -454,7 +574,7 @@ export function PlayApp() {
   return (
     <PieceStyleContext value={themeById(appearance.theme).pieceStyle}>
       <div className="play-page">
-        <TopBar current="play" onTheme={() => setDialog('theme')} />
+        <TopBar current="play" onTheme={() => setDialog('theme')} game={compact} />
         <main id="main" className="play-main">
           <h1 className="sr-only">Play Mean Chess</h1>
           <section className="play" aria-label="Game" ref={playArea}>
@@ -468,10 +588,11 @@ export function PlayApp() {
                   selected={history.live ? state.selected : null}
                   lastMove={history.lastMove}
                   flipped={state.flipped}
-                  interactive={history.live && !over && !thinking}
+                  interactive={history.live && !over && !thinking && !hinting}
                   transition={history.transition}
                   animate={appearance.animations}
                   ending={history.live ? ending : null}
+                  suggestion={history.live ? suggestion : null}
                   onSquare={(square) => {
                     dispatch({ type: 'square', square })
                   }}
@@ -486,14 +607,17 @@ export function PlayApp() {
               {bar(bottomColor)}
               <div className="play__info">
                 {!history.live ? (
-                  <p className="status-line status-line--history">
-                    {history.ply === 0
-                      ? 'The starting position'
-                      : `After move ${String(history.ply)} of ${String(game.moves.length)}`}
-                    <button type="button" className="link-button" onClick={history.toLive}>
-                      Back to the game
-                    </button>
-                  </p>
+                  // Phones show no move count (D-60): the gold › is the way back, and a tap on the board.
+                  !compact && (
+                    <p className="status-line status-line--history">
+                      {history.ply === 0
+                        ? 'The starting position'
+                        : `After move ${String(history.ply)} of ${String(game.moves.length)}`}
+                      <button type="button" className="link-button" onClick={history.toLive}>
+                        Back to the game
+                      </button>
+                    </p>
+                  )
                 ) : over && reached === 'result' ? (
                   <div className="play__after">
                     <p className="play__result">{outcomeTitle(game.outcome, opponent)}</p>
@@ -524,7 +648,7 @@ export function PlayApp() {
                   </div>
                 )}
               </div>
-              <div className="play__toolbar" role="group" aria-label="Options and moves">
+              <div className="play__toolbar" role="group" aria-label="Game actions">
                 <button
                   ref={optionsButton}
                   type="button"
@@ -536,6 +660,37 @@ export function PlayApp() {
                   <MenuIcon />
                   <span>Options</span>
                 </button>
+                {compact && (
+                  <>
+                    {over ? (
+                      <button type="button" className="toolbar-button" onClick={() => openNewGame(opponent)}>
+                        <PlusIcon />
+                        <span>New game</span>
+                      </button>
+                    ) : (
+                      <button type="button" className="toolbar-button" onClick={() => setDialog('resign')}>
+                        <FlagIcon />
+                        <span>Resign</span>
+                      </button>
+                    )}
+                    {opponent.kind === 'computer' && (
+                      <button
+                        type="button"
+                        className={`toolbar-button${hinting ? ' toolbar-button--busy' : ''}`}
+                        disabled={!canHint}
+                        aria-busy={hinting}
+                        onClick={askHint}
+                      >
+                        <BulbIcon />
+                        <span>Hint</span>
+                      </button>
+                    )}
+                    <button type="button" className="toolbar-button" disabled={!canUndo(state)} onClick={undoMove}>
+                      <UndoIcon />
+                      <span>Undo</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className="toolbar-button"
@@ -591,14 +746,16 @@ export function PlayApp() {
                 <button type="button" className="button" onClick={fromSheet(() => openNewGame(opponent))}>
                   New game
                 </button>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={!canUndo(state)}
-                  onClick={fromSheet(() => dispatch({ type: 'undo' }))}
-                >
-                  Undo
-                </button>
+                {!compact && (
+                  <button type="button" className="button" disabled={!canUndo(state)} onClick={undoMove}>
+                    Undo
+                  </button>
+                )}
+                {!compact && opponent.kind === 'computer' && (
+                  <button type="button" className="button" disabled={!canHint} aria-busy={hinting} onClick={askHint}>
+                    Hint
+                  </button>
+                )}
                 <button type="button" className="button" onClick={fromSheet(() => dispatch({ type: 'flip' }))}>
                   Flip board
                 </button>
@@ -610,9 +767,11 @@ export function PlayApp() {
                 >
                   Draw
                 </button>
-                <button type="button" className="button" disabled={over} onClick={fromSheet(() => setDialog('resign'))}>
-                  Resign
-                </button>
+                {!compact && (
+                  <button type="button" className="button" disabled={over} onClick={() => setDialog('resign')}>
+                    Resign
+                  </button>
+                )}
                 <button type="button" className="button" onClick={fromSheet(() => setDialog('scenarios'))}>
                   Scenarios
                 </button>

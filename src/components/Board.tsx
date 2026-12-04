@@ -184,6 +184,8 @@ export interface BoardProps {
   readonly onHint?: (explanation: Explanation | null) => void
   /** A finished game's badges (play page only). */
   readonly ending?: BoardEnding | null
+  /** The move a hint suggests: its two squares are marked (D-60). */
+  readonly suggestion?: { readonly from: Square; readonly to: Square } | null
 }
 
 /**
@@ -229,6 +231,7 @@ export function Board({
   onDeselect,
   onHint,
   ending = null,
+  suggestion = null,
 }: BoardProps) {
   const { board, sideToMove } = position
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -306,6 +309,7 @@ export function Board({
             lastMove && (lastMove.from === sq || lastMove.to === sq) ? 'square--last' : '',
             selected === sq ? 'square--selected' : '',
             checkSquare === sq ? 'square--check' : '',
+            suggestion && (suggestion.from === sq || suggestion.to === sq) ? 'square--suggested' : '',
             piece?.color === sideToMove && interactive ? 'square--movable' : '',
           ]
           const label = [
@@ -313,6 +317,7 @@ export function Board({
             piece ? `${piece.color} ${pieceName(piece)}` : 'empty',
             selected === sq ? 'selected' : '',
             checkSquare === sq ? 'in check' : '',
+            suggestion?.from === sq ? 'hint: move this piece' : suggestion?.to === sq ? 'hint: to here' : '',
             hint ? hint.label : '',
             eligible.has(sq) ? 'can be sacrificed' : '',
           ]

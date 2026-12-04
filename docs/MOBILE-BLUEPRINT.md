@@ -489,9 +489,13 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   and the splash screen are built (B4, D-58). The founder approved the sounds; vibration is untested
   by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
   screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
-  sheet, one fixed screen, and back during a game asking to resign. Built as D-59; waiting for the
-  founder to try it. Still to do: B5 `/support/` and the privacy page's app section, B9 usage
-  counters, and the same layout for the online game screen once D-59 is approved.
+  sheet, one fixed screen, and back during a game asking to resign. Built as D-59. Their feedback on
+  it: the test banner covered Start game and ‹ › (a banner left over from the welcome page, now
+  fixed), a "continue or new game" question when they come back, and a bar under the board like the
+  big apps' (Options, Resign, Hint, Undo, ‹ ›) without a move count. Built as D-60, with the
+  computer's speech bubble they welcomed; waiting for the founder to try it. Still to do: B5
+  `/support/` and the privacy page's app section, B9 usage counters, and the same layout for the
+  online game screen once D-59 and D-60 are approved.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 

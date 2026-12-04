@@ -114,7 +114,8 @@ export function NewGameDialog({
         )}
 
         {replacing && <p className="muted small">Your current game will be replaced.</p>}
-        <div className="row">
+        {/* Stays in view at the bottom while the choices scroll on a small phone. */}
+        <div className="row new-game__actions">
           <button type="submit" className="button button--primary">
             Start game
           </button>

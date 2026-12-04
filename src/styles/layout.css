@@ -93,6 +93,47 @@
   text-decoration-color: var(--gold);
 }
 
+/* The game screen on a phone (D-60): ← home, the name, settings. */
+.topbar--game {
+  flex-wrap: nowrap;
+  padding-top: calc(6px + env(safe-area-inset-top));
+  padding-bottom: 6px;
+}
+
+.topbar--game .topbar__brand {
+  gap: 8px;
+  font-size: 1.15rem;
+  letter-spacing: 0.1em;
+}
+
+.topbar__title {
+  white-space: nowrap;
+}
+
+.topbar__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.topbar__icon:hover {
+  color: var(--text);
+}
+
+.topbar__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
 .footer {
   border-top: 1px solid var(--border);
   padding: 22px var(--gutter) 28px;
@@ -382,7 +423,69 @@
   font-weight: 700;
 }
 
-/* ‹ › and Options */
+/* What the computer says (D-60): a bubble over its bar, pointing at its king. */
+.player-bar {
+  position: relative;
+}
+
+.player-bar__speech-slot {
+  position: absolute;
+  inset: 0 0 0 54px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.player-bar__speech {
+  position: relative;
+  max-width: min(100%, 300px);
+  padding: 6px 12px;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.25;
+  animation: speech 4s ease both;
+}
+
+.player-bar__speech::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-bottom: var(--border-width) solid var(--border-strong);
+  border-left: var(--border-width) solid var(--border-strong);
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+@keyframes speech {
+  0% {
+    transform: translateX(-6px) scale(0.92);
+    opacity: 0;
+  }
+  6%,
+  88% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-bar__speech {
+    animation: none;
+  }
+}
+
+/* The bar under the board: Options, Resign, Hint, Undo, ‹ › */
 .play__toolbar {
   display: flex;
   gap: 8px;
@@ -427,6 +530,25 @@
 .toolbar-button--behind {
   border-color: var(--gold);
   color: var(--gold);
+}
+
+/* The hint is being worked out. */
+.toolbar-button--busy svg {
+  animation: busy 900ms ease-in-out infinite alternate;
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.3;
+  }
+}
+
+.new-game__actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 4px;
+  padding: 10px 0 2px;
+  background: var(--surface);
 }
 
 @media (max-width: 999.98px) {
@@ -490,9 +612,6 @@
     background: var(--backdrop);
   }
 
-  .play__options {
-    flex-grow: 1.4;
-  }
 }
 
 @keyframes sheet-in {
@@ -588,14 +707,18 @@
   .play__toolbar {
     flex: none;
     width: 100%;
+    gap: 0;
     height: var(--toolbar);
     margin-top: calc(12px - var(--gap));
   }
 
   .toolbar-button {
+    padding: 4px 2px;
     border: 0;
     background: none;
     color: var(--text-muted);
+    font-size: 0.7rem;
+    white-space: nowrap;
   }
 
   .toolbar-button--behind {
@@ -1215,6 +1338,26 @@
 
 .welcome__more {
   margin: 0;
+}
+
+/* "Welcome back": the unfinished game, then Continue or New game (D-60). */
+.welcome-back {
+  display: grid;
+  gap: 12px;
+}
+
+.welcome-back__board {
+  width: min(100%, 240px);
+  margin: 0 auto;
+}
+
+.welcome-back p {
+  margin: 0;
+  text-align: center;
+}
+
+.welcome-back .row {
+  justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
