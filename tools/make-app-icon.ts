@@ -1,0 +1,83 @@
+/**
+ * Writes the app icon and splash screen into the Android project (docs/MOBILE-BLUEPRINT.md §5.5, B4)
+ * and the Play Store icon into store/, all from tools/appIcon.ts. Run it again after changing that.
+ *
+ *   node tools/make-app-icon.ts
+ *
+ * Android 8 and later (almost every phone) use the vector drawables, sharp at any size. The PNGs are
+ * for Android 7 launchers and the store, drawn by the Chromium that Playwright installs for the
+ * end-to-end tests, so no image library is needed.
+ */
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from '@playwright/test'
+import { ADAPTIVE_ICON, BACKGROUND, FOREGROUND, iconSvg, MONOCHROME, SPLASH_ICON, vectorDrawable, type Cut } from './appIcon.ts'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const res = join(root, 'android/app/src/main/res')
+
+function write(path: string, content: string | Buffer): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+  console.log(`wrote ${path.slice(root.length + 1)}`)
+}
+
+// Capacitor's placeholder icon and splash, and Android Studio's sample layers, replaced below.
+const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 } as const
+const OLD = [
+  'drawable-v24/ic_launcher_foreground.xml',
+  'values/ic_launcher_background.xml',
+  'drawable/splash.png',
+  ...Object.keys(DENSITIES).flatMap((d) => [`mipmap-${d}/ic_launcher_foreground.png`, `drawable-port-${d}/splash.png`, `drawable-land-${d}/splash.png`]),
+]
+for (const file of OLD) rmSync(join(res, file), { force: true })
+
+write(join(res, 'drawable/ic_launcher_background.xml'), vectorDrawable(BACKGROUND))
+write(join(res, 'drawable/ic_launcher_foreground.xml'), vectorDrawable(FOREGROUND))
+write(join(res, 'drawable/ic_launcher_monochrome.xml'), vectorDrawable(MONOCHROME))
+write(join(res, 'mipmap-anydpi-v26/ic_launcher.xml'), ADAPTIVE_ICON)
+write(join(res, 'mipmap-anydpi-v26/ic_launcher_round.xml'), ADAPTIVE_ICON)
+write(join(res, 'drawable/splash_icon.xml'), SPLASH_ICON)
+// Android 12 and later draw the splash icon themselves, from the launcher icon's two layers.
+write(join(res, 'drawable-v31/splash_icon.xml'), ADAPTIVE_ICON)
+
+const COLOUR = [BACKGROUND, FOREGROUND]
+/** Android 7 launchers: 48 dp, with 2 dp clear around (Google's legacy icon grid). */
+const LEGACY_DP = 48
+const LEGACY_INSET = 2 / 48
+
+async function startBrowser() {
+  try {
+    return await chromium.launch()
+  } catch (error) {
+    // Without Playwright's own browser (npx playwright install chromium), an installed Edge or Chrome will do.
+    for (const channel of ['msedge', 'chrome']) {
+      try {
+        return await chromium.launch({ channel })
+      } catch {
+        // try the next one
+      }
+    }
+    throw error
+  }
+}
+
+const browser = await startBrowser()
+try {
+  const page = await browser.newPage({ deviceScaleFactor: 1 })
+  const png = async (path: string, size: number, cut: Cut, inset: number, opaque: boolean) => {
+    await page.setViewportSize({ width: size, height: size })
+    await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block}</style>${iconSvg({ size, layers: COLOUR, cut, inset })}`)
+    write(path, await page.screenshot({ omitBackground: !opaque, clip: { x: 0, y: 0, width: size, height: size } }))
+  }
+  for (const [density, scale] of Object.entries(DENSITIES)) {
+    const size = LEGACY_DP * scale
+    await png(join(res, `mipmap-${density}/ic_launcher.png`), size, 'rounded', LEGACY_INSET, false)
+    await png(join(res, `mipmap-${density}/ic_launcher_round.png`), size, 'circle', LEGACY_INSET, false)
+  }
+  // Google Play: 512 × 512, full square; the store rounds the corners itself.
+  await png(join(root, 'store/play-icon-512.png'), 512, 'square', 0, true)
+} finally {
+  await browser.close()
+}

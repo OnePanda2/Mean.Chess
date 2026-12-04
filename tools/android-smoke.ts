@@ -288,6 +288,23 @@ await step('install', () => {
   return Promise.resolve(/versionName=\S+/.exec(adb('shell', 'dumpsys', 'package', PACKAGE))?.[0])
 })
 
+await step('launcher: the app icon, then the splash screen', async () => {
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+  await sleep(2_000)
+  // Swipe up from mid-screen (not the very bottom, which is the system's gesture) for all apps.
+  const [width = 1080, height = 2400] = (/(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size')) ?? []).slice(1).map(Number)
+  const x = String(Math.round(width / 2))
+  adb('shell', 'input', 'swipe', x, String(Math.round(height * 0.75)), x, String(Math.round(height * 0.25)), '300')
+  await sleep(2_500)
+  await shot('00-launcher')
+  // The splash lasts only until the page can draw, so the picture is taken straight after the start.
+  adb('shell', 'am', 'start', '-n', `${PACKAGE}/.MainActivity`)
+  await sleep(300)
+  await shot('00-splash')
+  const icon = /icon=\S+/.exec(adb('shell', 'dumpsys', 'package', PACKAGE))?.[0] ?? 'icon not listed'
+  return `screenshots 00-launcher and 00-splash; ${icon}`
+})
+
 await step('launch: the welcome page', async () => {
   await launch()
   const title = await waitFor('the welcome heading', () => page().evaluate<string | null>(`document.querySelector('h1')?.textContent ?? null`))

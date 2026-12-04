@@ -17,7 +17,12 @@
     </style>
 
 
+    <!-- The splash screen (B4): the app icon on the Mean theme's background, never a white flash. Without
+         these, Android 12+ shows its generic robot icon on the system's light or dark colour. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/mean_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

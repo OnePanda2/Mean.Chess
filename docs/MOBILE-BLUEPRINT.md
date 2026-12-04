@@ -264,7 +264,10 @@ Write these into the App Review notes (MOBILE-STORES.md §7):
 ### 5.5 Icons and splash
 
 - One 1024×1024 source (M16) → `@capacitor/assets` generates every Android (adaptive foreground and
-  background) and iOS size, plus splash screens. Free and local.
+  background) and iOS size, plus splash screens. Free and local. **As built (D-58):** one description,
+  `tools/appIcon.ts`; `node tools/make-app-icon.ts` writes vector drawables (adaptive icon with a
+  themed-icon layer, and the splash icon) plus PNGs for Android 7 and the Play Store, with no new
+  dependency. iOS sizes come from the same script when iOS resumes.
 - iOS icon: no transparency, no rounded corners drawn in (iOS rounds them). Android adaptive icon:
   keep the artwork inside the central 66% safe zone.
 - Store icons: Google Play 512×512 PNG (32-bit, under 1 MB); App Store 1024×1024 (taken from the
@@ -477,9 +480,9 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
 - **Progress (4 December 2026, branch `milestone-b`):** B1, B2, B6, B7 and B8 are built and pass the
   emulator smoke test on Android 16 (WebView 133: dark bars, page between them) and Android 17
   (WebView 145: the page behind the bars, icons per theme). Vibration got its own switch (D-56);
-  ads and the rate prompt as built are D-57. Waiting for the founder: the sound demo, the icon pick
-  (B4) and the feel of the debug APK. Still to do: B4 final icon and splash, B5 `/support/` and the
-  privacy page's app section, B9 usage counters.
+  ads and the rate prompt as built are D-57. The founder picked icon B, the Warlord; the final icon
+  and the splash screen are built (B4, D-58). Waiting for the founder: the sound demo and the feel of
+  the debug APK. Still to do: B5 `/support/` and the privacy page's app section, B9 usage counters.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 

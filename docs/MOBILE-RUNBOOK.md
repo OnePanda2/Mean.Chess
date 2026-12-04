@@ -40,13 +40,45 @@ a password manager.
 
 ### 2.1 Try a test build on your phone (no account needed)
 
-1. Claude sends a link to the GitHub Actions run. Open it, scroll to **Artifacts**, download
-   `mean-chess-debug-apk` and unzip it.
-2. Copy the `.apk` to your phone (USB, Google Drive or email it to yourself).
-3. On the phone, open the file. Android asks to allow installs from that app (Files or Drive): tap
-   **Settings → Allow from this source**, then go back and tap **Install**.
-4. Play a game, try the tutorial, turn on aeroplane mode and play again. Tell Claude anything odd.
-5. Later, uninstall it before installing the Play Store version (they're signed differently).
+You don't need GitHub for this. Links to GitHub "Actions runs" are Claude's automatic test reports
+(robot phones that check every version); they can be ignored. The test build comes as one file,
+`Mean Chess test (debug).apk`, sent in the chat. Claude also opens its folder in File Explorer on
+the PC (`F:\Projects\Mean Chess\android\app\build\outputs\apk\debug`).
+
+**A. Get the file onto the phone**, one of two ways:
+
+- **With a USB cable:**
+  1. Plug the phone into the PC.
+  2. On the phone, swipe down from the top of the screen, tap the notification that mentions
+     **USB** ("Charging this device via USB"), and choose **File transfer**.
+  3. On the PC, in the File Explorer window, right-click `Mean Chess test (debug).apk` → **Copy**.
+  4. In File Explorer's left-hand column, click **This PC**, then your phone's name, then
+     **Internal storage** (or **Phone**), then the **Download** folder. Right-click an empty spot →
+     **Paste**. Unplug when it's copied.
+- **Without a cable, through Google Drive:**
+  1. On the PC, open https://drive.google.com and sign in.
+  2. Drag `Mean Chess test (debug).apk` from File Explorer onto the Drive page, and wait for
+     "Upload complete".
+  3. On the phone, open the **Drive** app, find the file, tap **⋮** (three dots) → **Download**.
+
+**B. Install it on the phone:**
+
+1. Open the **Files** app (Samsung: **My Files**) → **Downloads** → tap
+   `Mean Chess test (debug).apk`.
+2. If Android says your phone isn't allowed to install unknown apps from this source: tap
+   **Settings**, turn on **Allow from this source**, then tap the back arrow.
+3. Tap **Install**. If **Google Play Protect** warns that it doesn't recognise the app (it says this
+   about anything not from the Play Store): tap **More details → Install anyway**. If it offers to
+   scan the app, either answer is fine.
+4. If it says **App not installed** (an older test version signed differently is on the phone):
+   long-press the old Mean Chess icon → **App info** → **Uninstall** → **OK**, then tap the file
+   again. Only the test app's saved game is lost.
+5. Tap **Open**. A newer test build installs over the old one the same way, keeping saved games.
+
+**C. Try it:** play a game, try the tutorial, turn on aeroplane mode and play again. Test builds show
+Google's sample ads, marked "Test Ad": they're safe to tap and earn nothing. Tell Claude anything odd.
+
+Later, uninstall the test app before installing the Play Store version (they're signed differently).
 
 ### 2.2 Create the developer account (25 USD)
 
