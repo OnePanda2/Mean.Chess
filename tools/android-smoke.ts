@@ -497,7 +497,8 @@ await step('storage survives closing the app', async () => {
       `[...document.querySelectorAll('[role="dialog"] a')].map((a) => a.textContent).join(' / ') || null`,
     ),
   )
-  await sleep(800)
+  // A freshly launched app on the software-drawn emulator paints late: wait before the picture.
+  await sleep(3_000)
   await shot('08a-welcome-back')
   if (asked !== 'Continue game / New game') throw new Error(`asked: ${asked}`)
   await navigate('/play/index.html', '/play/index.html')
