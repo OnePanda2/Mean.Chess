@@ -179,6 +179,25 @@ function shot(name: string): Promise<void> {
   return Promise.resolve()
 }
 
+/**
+ * Starts the app and returns its WebView's debugging socket. Right after an update Android may start
+ * the app in the background (a process, but no page and no WebView), and a start sent while the
+ * system is still busy installing can be lost; then the start is sent again.
+ */
+async function startApp(): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`)
+    const pid = await waitFor('the app process', () => adb('shell', 'pidof', PACKAGE).trim() || null)
+    const socketName = `webview_devtools_remote_${pid}`
+    try {
+      await waitFor('the WebView debugging socket', () => (adb('shell', 'cat', '/proc/net/unix').includes(socketName) ? true : null), 15_000)
+      return socketName
+    } catch (error) {
+      if (attempt === 3) throw error
+    }
+  }
+}
+
 /** Starts the app (or brings it up again) and attaches to its WebView. */
 async function launch(): Promise<void> {
   if (cdp !== null) {
@@ -186,10 +205,7 @@ async function launch(): Promise<void> {
     cdp.close()
     cdp = null
   }
-  adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`)
-  const pid = await waitFor('the app process', () => adb('shell', 'pidof', PACKAGE).trim() || null)
-  const socketName = `webview_devtools_remote_${pid}`
-  await waitFor('the WebView debugging socket', () => (adb('shell', 'cat', '/proc/net/unix').includes(socketName) ? true : null))
+  const socketName = await startApp()
   adb('forward', `tcp:${String(PORT)}`, `localabstract:${socketName}`)
   const target = await waitFor('the app page', async () => {
     const response = await fetch(`http://127.0.0.1:${String(PORT)}/json`)
