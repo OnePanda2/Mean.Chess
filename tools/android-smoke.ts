@@ -445,6 +445,19 @@ await step('game screen: back during a game asks before resigning', async () => 
   return `"${title}", then back to the game`
 })
 
+await step('game screen: ← goes home, which asks Welcome back', async () => {
+  // The phone header has no site menu (D-60): ← leads home, and the menu links run from there.
+  await follow('header a[aria-label="Home"]', '', '/')
+  const asked = await waitFor('the Welcome back question', () =>
+    page().evaluate<string | null>(`document.querySelector('[role="dialog"] h2')?.textContent ?? null`),
+  )
+  if (asked !== 'Welcome back') throw new Error(`asked: ${asked}`)
+  // Back closes the question and stays on the welcome page.
+  pressBack()
+  await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  return `home; "${asked}", closed by back on ${await pathOf()}`
+})
+
 for (const [label, path, name] of [
   ['Tutorial', '/tutorial/index.html', '04-tutorial'],
   ['Rules', '/rules/index.html', '05-rules'],
