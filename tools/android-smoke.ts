@@ -441,6 +441,64 @@ await step('external links open outside the app', async () => {
   return inFront ? 'the app kept its page (no browser in this emulator)' : 'opened in another app; the app kept its page'
 })
 
+/** The class of the window in front, e.g. com.siddheshthapa.meanchess/...MainActivity or an ad's. */
+function focusedWindow(): string {
+  return /mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window'))?.[0] ?? ''
+}
+
+const bannerSpace = () =>
+  page().evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue('--ad-banner').trim()`)
+
+await step('ads: a test banner at the bottom of the welcome page', async () => {
+  await navigate('/', '/')
+  const space = await waitFor(
+    'the banner to load',
+    async () => {
+      const value = await bannerSpace()
+      return Number.parseFloat(value) > 0 ? value : null
+    },
+    40_000,
+  )
+  await sleep(1_500)
+  await shot('15-welcome-banner')
+  const padding = await page().evaluate<string>('getComputedStyle(document.body).paddingBottom')
+  return `banner ${space} high; the page keeps ${padding} free at the bottom`
+})
+
+await step('ads: no banner while a game is on screen', async () => {
+  await navigate('/play/index.html', '/play/index.html')
+  await sleep(2_500)
+  await shot('16-play-no-banner')
+  const space = await bannerSpace()
+  if (Number.parseFloat(space) > 0) throw new Error(`the play page made room for a banner: ${space}`)
+  return 'no banner space on the play page'
+})
+
+await step('ads: a full-screen ad only when the next game starts', async () => {
+  // Two finished games so far: the one about to end is the 3rd.
+  await page().evaluate(`localStorage.setItem('mean-chess:ads:v1', JSON.stringify({ finishedSinceAd: 2, lastAdAt: null }))`)
+  await click('button', 'Resign')
+  await click('[role="dialog"] button', 'Resign')
+  await waitFor('the result box', async () => ((await page().evaluate<boolean>(`[...document.querySelectorAll('[role="dialog"] button')].some((b) => b.textContent.includes('Play again'))`)) ? true : null), 20_000)
+  // The ad loads now, behind the result box, and must not cover it.
+  await sleep(4_000)
+  await shot('17-result-no-ad')
+  if (!focusedWindow().includes('MainActivity')) throw new Error(`something covered the result: ${focusedWindow()}`)
+  await click('[role="dialog"] button', 'Play again')
+  const ad = await waitFor('the full-screen ad', () => {
+    const focus = focusedWindow()
+    return focus.includes('MainActivity') ? null : focus
+  }, 20_000)
+  await sleep(2_000)
+  await shot('18-interstitial')
+  const counter = await page().evaluate<string>(`localStorage.getItem('mean-chess:ads:v1') ?? ''`)
+  // Leave the ad and restart the app for the next steps.
+  adb('shell', 'am', 'force-stop', PACKAGE)
+  await sleep(1_000)
+  await launch()
+  return `${ad.replace(/^mCurrentFocus=/, '')}; counter ${counter}`
+})
+
 await step('back button: back a page, then out of the app from the welcome page', async () => {
   adb('shell', 'am', 'force-stop', PACKAGE)
   await sleep(1_000)

@@ -11,6 +11,7 @@ import { LESSONS, type Lesson, type LessonTask } from './lessons.ts'
 import { loadTutorialProgress, saveTutorialProgress, type TutorialProgress } from './tutorialProgress.ts'
 import { themeById } from './themes.ts'
 import { pageHref } from './pages.ts'
+import { removeBanner, showBanner } from '../platform/ads.ts'
 
 type View =
   | { readonly kind: 'choose' }
@@ -397,6 +398,11 @@ function lessonState(task: LessonTask): GameState {
 }
 
 function DoneStep({ onOpen }: { readonly onOpen: (index: number) => void }) {
+  // The app's banner: only on this last page, never during a lesson (MOBILE-BLUEPRINT §5.11).
+  useEffect(() => {
+    showBanner()
+    return removeBanner
+  }, [])
   return (
     <>
       <header className="tutorial__header">

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { RULES_VERSION } from '../engine/index.ts'
 import { Footer, TopBar } from '../components/Chrome.tsx'
 import { MiniBoard, type Mark } from '../components/MiniBoard.tsx'
@@ -7,11 +7,14 @@ import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
 import { useAppearance } from './appearance.ts'
 import { themeById } from './themes.ts'
 import { pageHref } from './pages.ts'
+import { showBanner } from '../platform/ads.ts'
 
 /** The rules page (handoff §29). Formal text: the canonical source is docs/RULES.md. */
 export function RulesApp() {
   const [appearance, setAppearance] = useAppearance()
   const [themeOpen, setThemeOpen] = useState(false)
+  // The app's banner sits at the bottom of the rules page (MOBILE-BLUEPRINT §5.11).
+  useEffect(showBanner, [])
   return (
     <PieceStyleContext value={themeById(appearance.theme).pieceStyle}>
       <TopBar current="rules" onTheme={() => setThemeOpen(true)} />

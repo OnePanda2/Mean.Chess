@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Footer, TopBar } from '../components/Chrome.tsx'
 import { MiniBoard } from '../components/MiniBoard.tsx'
 import { ThemeDialog } from '../components/ThemeDialog.tsx'
@@ -9,6 +9,7 @@ import { loadSavedGame } from './storage.ts'
 import { themeById } from './themes.ts'
 import { loadTutorialProgress } from './tutorialProgress.ts'
 import { pageHref } from './pages.ts'
+import { showBanner } from '../platform/ads.ts'
 
 /** A king about to eat one of his own pawns to escape a back-rank mate (Royal Cannibalism). */
 const ART_FEN = 'k7/8/8/8/8/8/5PPP/4r1K1 w - - 0 1'
@@ -18,6 +19,8 @@ export function WelcomeApp() {
   const [appearance, setAppearance] = useAppearance()
   const [themeOpen, setThemeOpen] = useState(false)
   const [progress] = useState(loadTutorialProgress)
+  // The app's banner sits at the bottom of the welcome page (MOBILE-BLUEPRINT §5.11).
+  useEffect(showBanner, [])
   const [gameInProgress] = useState(() => {
     const game = loadSavedGame()
     return game !== null && game.moves.length > 0 && game.outcome === null

@@ -17,7 +17,14 @@ android {
         }
     }
     buildTypes {
+        // AdMob app IDs are public identifiers, not secrets (docs/MOBILE-BLUEPRINT.md §5.11). Debug
+        // builds always use Google's test app; a release build must be given the real one, with
+        // -PmeanchessAdmobAppId=ca-app-pub-...~..., so the two can never be mixed up.
+        debug {
+            manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"]
+        }
         release {
+            manifestPlaceholders = [admobAppId: project.findProperty('meanchessAdmobAppId') ?: "MISSING"]
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -43,6 +50,15 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// A release build without the real AdMob app ID would ship Google's test ads, or crash at launch.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!project.hasProperty('meanchessAdmobAppId')) {
+            throw new GradleException('Release builds need the real AdMob app ID: -PmeanchessAdmobAppId=ca-app-pub-...~...')
+        }
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')

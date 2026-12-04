@@ -24,6 +24,8 @@ import { ThemeDialog } from '../components/ThemeDialog.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
 import { CapturedPieces, MoveList, StatusPanel } from '../components/SidePanel.tsx'
 import { useAppearance } from './appearance.ts'
+import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
+import { gameFinished } from '../platform/review.ts'
 import { recordResult, resultFor, type Skill } from './autoLevel.ts'
 import { useComputer } from './computer.ts'
 import { endingBadges, endingTimeline } from './ending.ts'
@@ -230,6 +232,8 @@ export function PlayApp() {
 
   function start(next: Opponent): void {
     settleSkill()
+    // In the app, starting over after a finished game is the only moment a full-screen ad may show.
+    if (game.outcome !== null) newGameAfterFinished()
     // An Auto game takes its level from the record, including the game just finished.
     const chosen = next.kind === 'computer' && next.auto === true ? { ...next, level: settled.level } : next
     dispatch({ type: 'start', opponent: chosen })
@@ -265,6 +269,16 @@ export function PlayApp() {
   const reached = game.outcome !== null && endingStage?.outcome === game.outcome ? endingStage.stage : null
   const showResult =
     game.outcome !== null && reached === 'result' && game.outcome !== dismissedOutcome && dialog === 'none'
+  // In the app: the result box has opened on an ending the player just watched. The moment for the
+  // rate-us prompt (MOBILE-BLUEPRINT §5.13), and to load the full-screen ad the next game may show.
+  const reported = useRef<Outcome | null>(reopenedOutcome)
+  useEffect(() => {
+    const outcome = game.outcome
+    if (!showResult || !outcome || reported.current === outcome) return
+    reported.current = outcome
+    gameOverShown()
+    gameFinished(opponent.kind === 'computer' && resultFor(outcome, opponent.human) === 'win')
+  }, [showResult, game.outcome, opponent])
   const ending: BoardEnding | null =
     game.outcome && timeline
       ? {

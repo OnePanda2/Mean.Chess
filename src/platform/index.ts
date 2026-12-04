@@ -1,12 +1,15 @@
 /**
  * The phone side of the Android app (docs/MOBILE-BLUEPRINT.md §5.2): vibration, the share sheet, the
- * system bars and the back button.
+ * system bars and the back button. Ads and the rate-us prompt have their own files.
  *
  * On the website every function here does nothing, or falls back to what the browser offers, and the
  * Capacitor code is never loaded: `IN_APP` is a build-time constant, so the web bundle drops the
  * import. A failure on the native side never reaches the player.
  */
 import { IN_APP } from '../app/pages.ts'
+import { startAds } from './ads.ts'
+import { native, run } from './bridge.ts'
+import { markSession } from './review.ts'
 
 export type Vibration = 'light' | 'medium' | 'heavy'
 
@@ -14,23 +17,6 @@ export interface ShareData {
   readonly title: string
   readonly text: string
   readonly url: string
-}
-
-type NativeModule = typeof import('./native.ts')
-
-let loaded: Promise<NativeModule> | null = null
-
-function native(): Promise<NativeModule> | null {
-  // Written out (not IN_APP) so the website build can see the import is dead and leave it out.
-  if (import.meta.env.MODE !== 'app') return null
-  loaded ??= import('./native.ts')
-  return loaded
-}
-
-function run(task: (module: NativeModule) => Promise<unknown>): void {
-  void native()
-    ?.then(task)
-    .catch(() => undefined)
 }
 
 /** A short buzz. Only in the app (and only if the player hasn't switched vibration off). */
@@ -120,5 +106,7 @@ function onBack(canGoBack: boolean): void {
 export function startPlatform(): void {
   if (!IN_APP) return
   document.documentElement.dataset.platform = 'app'
+  markSession()
+  startAds()
   run((module) => module.listenForBack(onBack))
 }
