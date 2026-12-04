@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { IN_APP } from './pages.ts'
 import { DEFAULT_THEME, applyTheme, isThemeId, type ThemeId } from './themes.ts'
 
 /** Must match the inline script in index.html and rules/index.html. */
@@ -8,9 +9,13 @@ export interface Appearance {
   readonly theme: ThemeId
   /** Slide pieces and animate captures. Reduced-motion system settings still win. */
   readonly animations: boolean
+  /** Sound effects (MOBILE-BLUEPRINT §5.12): on by default in the app, off on the website. */
+  readonly sound: boolean
+  /** Vibrate on moves (the app only). */
+  readonly vibration: boolean
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: DEFAULT_THEME, animations: true }
+export const DEFAULT_APPEARANCE: Appearance = { theme: DEFAULT_THEME, animations: true, sound: IN_APP, vibration: true }
 
 export function loadAppearance(): Appearance {
   try {
@@ -20,6 +25,8 @@ export function loadAppearance(): Appearance {
     return {
       theme: isThemeId(record.theme) ? record.theme : DEFAULT_THEME,
       animations: record.animations !== false,
+      sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_APPEARANCE.sound,
+      vibration: record.vibration !== false,
     }
   } catch {
     return DEFAULT_APPEARANCE

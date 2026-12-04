@@ -18,7 +18,7 @@ describe('themes', () => {
 
   it('ignores a stored theme it does not know', () => {
     window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ theme: 'neon', animations: false }))
-    expect(loadAppearance()).toEqual({ theme: 'mean', animations: false })
+    expect(loadAppearance()).toEqual({ theme: 'mean', animations: false, sound: false, vibration: true })
   })
 
   it('switches the page theme, swaps in pixel pieces and remembers the choice', async () => {

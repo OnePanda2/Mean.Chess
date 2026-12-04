@@ -7,6 +7,9 @@ import './styles/board.css'
 import './styles/pieces.css'
 import './styles/themes.css'
 import './styles/rules.css'
+import { startPlatform } from './platform/index.ts'
+
+startPlatform()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Mean Chess: missing #root element')

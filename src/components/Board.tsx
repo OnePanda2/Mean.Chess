@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
 import {
   explainMove,
   fileOf,
@@ -15,6 +15,7 @@ import {
   type Square,
 } from '../engine/index.ts'
 import { SLICE_MS, type Badge, type BadgeKind } from '../app/ending.ts'
+import { feedback, moveSound, prepareFeedback } from '../app/feedback.ts'
 import type { Transition } from '../app/gameState.ts'
 import { CrownIcon, FlagIcon, HalfIcon, SacrificeIcon, SkullIcon } from './Icons.tsx'
 import { PieceImage } from './PieceImage.tsx'
@@ -185,6 +186,36 @@ export interface BoardProps {
   readonly ending?: BoardEnding | null
 }
 
+/**
+ * Sound and vibration (app/feedback.ts): once for each new move, and once when a new ending's badges
+ * appear. Nothing plays for what was already on the board when it appeared (a reload, a reopened game).
+ */
+function useMoveFeedback(transition: Transition, position: Position, ending: BoardEnding | null): void {
+  const heard = useRef({ transition: transition.id, ending: ending?.key ?? null })
+  useEffect(() => {
+    prepareFeedback()
+  }, [])
+  useEffect(() => {
+    if (transition.id === heard.current.transition) return
+    heard.current.transition = transition.id
+    if (transition.kind === 'move' && transition.move) feedback(moveSound(transition.move, position))
+  }, [transition, position])
+  const endingKey = ending?.key ?? null
+  const endingDelay = ending?.delayMs ?? 0
+  const decisive = ending?.badges.some((badge) => badge.kind === 'crown') ?? false
+  useEffect(() => {
+    if (endingKey === null || endingKey === heard.current.ending) return
+    // Marked as heard only when it plays, so a re-run of this effect can't swallow it.
+    const timer = window.setTimeout(() => {
+      heard.current.ending = endingKey
+      feedback(decisive ? 'win' : 'draw')
+    }, endingDelay)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [endingKey, endingDelay, decisive])
+}
+
 export function Board({
   position,
   analysis,
@@ -201,6 +232,7 @@ export function Board({
 }: BoardProps) {
   const { board, sideToMove } = position
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  useMoveFeedback(transition, position, ending)
   const [focusSquare, setFocusSquare] = useState<Square>(squareAtPlace(0, 7, flipped))
 
   const targets = new Map<Square, Hint>()

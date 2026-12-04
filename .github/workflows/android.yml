@@ -19,9 +19,15 @@ concurrency:
 
 jobs:
   debug-apk:
-    name: Build and smoke-test the debug app
+    name: Build and smoke-test the debug app (Android API ${{ matrix.api }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # API 36's image has an older WebView (133): the app keeps the page between the system bars.
+    # API 37's has a newer one, as most phones do after Play updates it: the page draws behind the bars.
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['36', '37.0']
     steps:
       - uses: actions/checkout@v7
 
@@ -42,7 +48,8 @@ jobs:
       - run: ./gradlew assembleDebug --no-daemon --console=plain
         working-directory: android
 
-      - uses: actions/upload-artifact@v7
+      - if: matrix.api == '36'
+        uses: actions/upload-artifact@v7
         with:
           name: mean-chess-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -54,10 +61,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Smoke test in an Android 16 emulator
+      - name: Smoke test in an emulator
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -68,6 +75,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android-smoke
+          name: android-smoke-api${{ matrix.api }}
           path: android-smoke
           if-no-files-found: ignore

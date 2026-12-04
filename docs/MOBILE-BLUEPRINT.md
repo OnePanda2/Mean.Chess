@@ -199,7 +199,7 @@ read it:
 | Online invite links | `location.origin` + `/online/?g=…` | **Always the public website** (`inviteLink()`), never `https://localhost`, which only exists inside the app |
 | External links (Lichess and Chess.com guides, GitHub source) | `target="_blank"` | Opened in the **system browser** (Safari or Chrome), leaving the app. Not an in-app browser: Apple's age-rating form asks about "unrestricted web access", and this keeps the answer a clear "no". |
 | "Share game" / "Copy position" in Scenario Lab | Clipboard, as now | `@capacitor/share`: the system share sheet (copy remains) |
-| Haptics | None | `@capacitor/haptics`: light tap on every move; medium on captures and sacrifices; heavy on Royal Capture, Royal Slaughter and checkmate. Off when "Animate moves" is off. |
+| Haptics | None | `@capacitor/haptics`: light tap on every move; medium on captures and sacrifices; heavy on Royal Capture, Royal Slaughter and checkmate. Its own switch, "Vibrate on moves" (D-56). |
 | Saved data (`mean-chess:*:v1` keys) | `localStorage` | Kept in `localStorage`, which persists in Capacitor apps. Spike A0 confirms it survives app updates. If it doesn't, `@capacitor/preferences` mirrors the six keys (this needs the UserDefaults entry in the privacy manifest). |
 | Status bar | `theme-color` meta tag | Capacitor SystemBars: light or dark icons per theme (Mean and Arcade dark; Sugar and Picnic light) |
 | Back button (Android) | Browser back | `@capacitor/app` `backButton`: close an open dialog; otherwise go back a page; on the welcome page, exit |

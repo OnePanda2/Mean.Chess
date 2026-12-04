@@ -17,6 +17,7 @@ import { resultText } from './online/text.ts'
 import { useOnlineGame } from './online/useOnlineGame.ts'
 import { themeById } from './themes.ts'
 import { inviteLink, pageHref } from './pages.ts'
+import { canShare, share } from '../platform/index.ts'
 
 const seatName = (seat: Seat): string => (seat === 'white' ? 'White' : 'Black')
 
@@ -421,8 +422,8 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
           >
             {copied ? 'Copied' : 'Copy'}
           </button>
-          {'share' in navigator && (
-            <button type="button" className="button" onClick={() => void navigator.share({ title: 'Mean Chess', text: "Let's play Mean Chess", url: link }).catch(() => undefined)}>
+          {canShare() && (
+            <button type="button" className="button" onClick={() => void share({ title: 'Mean Chess', text: "Let's play Mean Chess", url: link })}>
               Share
             </button>
           )}

@@ -3,6 +3,7 @@ import { THEMES } from '../app/themes.ts'
 import { MiniBoard } from './MiniBoard.tsx'
 import { Modal } from './Modal.tsx'
 import { PieceStyleContext } from './pieces/pieceStyle.ts'
+import { IN_APP } from '../app/pages.ts'
 
 /** A quiet Italian Game, so every piece type shows in the previews. */
 const PREVIEW_FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4'
@@ -51,6 +52,24 @@ export function ThemeDialog({
         <span>Animate moves and captures</span>
       </label>
       <p className="muted small">If your device is set to reduce motion, pieces always snap into place.</p>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={appearance.sound}
+          onChange={(event) => onChange({ ...appearance, sound: event.target.checked })}
+        />
+        <span>Sound effects</span>
+      </label>
+      {IN_APP && (
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={appearance.vibration}
+            onChange={(event) => onChange({ ...appearance, vibration: event.target.checked })}
+          />
+          <span>Vibrate on moves</span>
+        </label>
+      )}
     </Modal>
   )
 }

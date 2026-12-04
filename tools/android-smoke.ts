@@ -353,6 +353,112 @@ await step('offline: airplane mode', async () => {
   }
 })
 
+const WELCOME = ['/', '/index.html']
+const APPEARANCE_KEY = 'mean-chess:appearance:v1'
+const pressBack = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+const dialogOpen = () => page().evaluate<boolean>(`document.querySelector('[role="dialog"]') !== null`)
+
+/** Waits until the page shows one of these paths (history navigation may restore a page from cache). */
+function waitForPath(paths: readonly string[]): Promise<string> {
+  return waitFor(
+    `one of ${paths.join(', ')}`,
+    async () => {
+      const [path, ready] = await page().evaluate<[string, string]>('[location.pathname, document.readyState]')
+      return paths.includes(path) && ready === 'complete' ? path : null
+    },
+    15_000,
+  )
+}
+
+/** Whether the app's window has the focus (and not the launcher or another app). */
+function appInFront(): boolean {
+  const focus = /mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window'))?.[0] ?? ''
+  return focus.includes(PACKAGE)
+}
+
+await step('app shell: edge to edge, safe areas', async () => {
+  await navigate('/play/index.html', '/play/index.html')
+  const shell = await page().evaluate<{ platform?: string; viewport: string; topbarTop: string; bodyBottom: string }>(`({
+    platform: document.documentElement.dataset.platform,
+    viewport: document.querySelector('meta[name=viewport]')?.content ?? '',
+    topbarTop: getComputedStyle(document.querySelector('.topbar')).paddingTop,
+    bodyBottom: getComputedStyle(document.body).paddingBottom,
+  })`)
+  if (shell.platform !== 'app') throw new Error(`the page is not marked as the app's: ${JSON.stringify(shell)}`)
+  if (!shell.viewport.includes('viewport-fit=cover')) throw new Error(`viewport: ${shell.viewport}`)
+  return `top bar padding ${shell.topbarTop}, body bottom padding ${shell.bodyBottom}`
+})
+
+await step('settings: sound and vibration switches', async () => {
+  await click('button.topbar__theme')
+  await waitFor('the Themes dialog', async () => ((await dialogOpen()) ? true : null), 10_000)
+  const text = await page().evaluate<string>(`document.querySelector('[role="dialog"]').textContent`)
+  await sleep(400)
+  await shot('10-settings-dialog')
+  for (const label of ['Sound effects', 'Vibrate on moves']) if (!text.includes(label)) throw new Error(`no "${label}" switch`)
+  return 'both switches shown'
+})
+
+await step('back button: closes the dialog first', async () => {
+  pressBack()
+  await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  const path = await pathOf()
+  if (path !== '/play/index.html') throw new Error(`left the page instead: ${path}`)
+  return path
+})
+
+const savedAppearance = await page().evaluate<string | null>(`localStorage.getItem('${APPEARANCE_KEY}')`).catch(() => null)
+for (const [theme, n] of [['mean', 11], ['sugar', 12], ['arcade', 13], ['picnic', 14]] as const) {
+  await step(`theme behind the system bars: ${theme}`, async () => {
+    await page().evaluate(`localStorage.setItem('${APPEARANCE_KEY}', JSON.stringify({ theme: '${theme}', animations: true, sound: true, vibration: true }))`)
+    await navigate('/play/index.html', '/play/index.html')
+    const applied = await page().evaluate<string>(`document.documentElement.dataset.theme ?? ''`)
+    if (applied !== theme) throw new Error(`the page shows ${applied}`)
+    await sleep(600)
+    await shot(`${String(n)}-theme-${theme}`)
+    return applied
+  })
+}
+await page()
+  .evaluate(
+    savedAppearance === null
+      ? `localStorage.removeItem('${APPEARANCE_KEY}')`
+      : `localStorage.setItem('${APPEARANCE_KEY}', ${JSON.stringify(savedAppearance)})`,
+  )
+  .catch(() => undefined)
+
+await step('external links open outside the app', async () => {
+  await navigate('/privacy/index.html', '/privacy/index.html')
+  await click('a[href^="https://www.cloudflare.com"]')
+  await sleep(2_500)
+  const path = await pathOf()
+  const origin = await page().evaluate<string>('location.origin')
+  const inFront = appInFront()
+  // Bring the app back whether or not a browser opened.
+  adb('shell', 'am', 'start', '-n', `${PACKAGE}/.MainActivity`)
+  await sleep(1_000)
+  if (origin !== 'https://localhost' || path !== '/privacy/index.html') throw new Error(`the app itself went to ${origin}${path}`)
+  return inFront ? 'the app kept its page (no browser in this emulator)' : 'opened in another app; the app kept its page'
+})
+
+await step('back button: back a page, then out of the app from the welcome page', async () => {
+  adb('shell', 'am', 'force-stop', PACKAGE)
+  await sleep(1_000)
+  await launch()
+  await waitForPath(WELCOME)
+  await follow('a.welcome-card', 'Play', '/play/index.html')
+  // A first visit opens the New game dialog; back closes it before leaving the page.
+  if (await dialogOpen()) {
+    pressBack()
+    await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  }
+  pressBack()
+  const welcome = await waitForPath(WELCOME)
+  pressBack()
+  await waitFor('the app to close', () => (appInFront() ? null : true), 10_000)
+  return `play → ${welcome} → closed`
+})
+
 const last = cdp as Cdp | null
 if (last) {
   problems.push(...last.problems)

@@ -8,6 +8,8 @@
   max-width: var(--page-width);
   margin: 0 auto;
   padding: 14px var(--gutter);
+  /* Below the status bar on phones that draw behind it (base.css, safe areas). */
+  padding-top: calc(14px + env(safe-area-inset-top));
 }
 
 /* If the bar still doesn't fit (a very narrow phone, large text), the menu wraps under the brand
