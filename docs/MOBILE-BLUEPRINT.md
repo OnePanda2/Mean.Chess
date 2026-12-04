@@ -493,9 +493,13 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   it: the test banner covered Start game and ‹ › (a banner left over from the welcome page, now
   fixed), a "continue or new game" question when they come back, and a bar under the board like the
   big apps' (Options, Resign, Hint, Undo, ‹ ›) without a move count. Built as D-60, with the
-  computer's speech bubble they welcomed; waiting for the founder to try it. Still to do: B5
+  computer's speech bubble they welcomed. Their feedback on that: Play should offer its choices as
+  same-size buttons (Play online, Play the computer, Continue your game) instead of an underlined
+  "Start a new game instead" link, and the bubble should rise above the computer's bar rather than
+  cover its taken pieces. Built as D-61; waiting for the founder to try it. Play online in the app
+  needs the game server to allow `https://localhost` (§5.9; a push to `main`). Still to do: B5
   `/support/` and the privacy page's app section, B9 usage counters, and the same layout for the
-  online game screen once D-59 and D-60 are approved.
+  online game screen once D-59 to D-61 are approved.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 

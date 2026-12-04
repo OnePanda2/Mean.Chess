@@ -555,11 +555,12 @@ export function PlayApp() {
   const topColor: Color = state.flipped ? 'white' : 'black'
   const bottomColor: Color = state.flipped ? 'black' : 'white'
   const thinkingColor = thinking ? computerColor(opponent) : null
-  const bar = (color: Color) => {
+  const bar = (color: Color, place: 'top' | 'bottom') => {
     const { name, detail } = seat(color, opponent)
     return (
       <PlayerBar
         color={color}
+        place={place}
         name={name}
         detail={detail}
         spoils={spoils[color]}
@@ -579,7 +580,7 @@ export function PlayApp() {
           <h1 className="sr-only">Play Mean Chess</h1>
           <section className="play" aria-label="Game" ref={playArea}>
             <div className="play__board">
-              {bar(topColor)}
+              {bar(topColor, 'top')}
               {/* While looking back, a tap on the board returns to the game. */}
               <div className="play__frame" onClick={history.live ? undefined : history.toLive}>
                 <Board
@@ -604,7 +605,7 @@ export function PlayApp() {
                   }}
                 />
               </div>
-              {bar(bottomColor)}
+              {bar(bottomColor, 'bottom')}
               <div className="play__info">
                 {!history.live ? (
                   // Phones show no move count (D-60): the gold › is the way back, and a tap on the board.

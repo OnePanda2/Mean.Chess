@@ -423,53 +423,87 @@
   font-weight: 700;
 }
 
-/* What the computer says (D-60): a bubble over its bar, pointing at its king. */
+/* What the computer says (D-60, D-61): a thought bubble rising from its king, above its bar (below
+   it when the bar is under the board), so the name and the taken pieces stay in view. Two puffs
+   lead from the bubble to the king. It never takes a tap: what's under it stays usable. */
 .player-bar {
   position: relative;
 }
 
 .player-bar__speech-slot {
   position: absolute;
-  inset: 0 0 0 54px;
+  right: 0;
+  bottom: calc(100% + 16px);
+  left: 14px;
+  z-index: 5;
   display: flex;
-  align-items: center;
   pointer-events: none;
+}
+
+.player-bar--bottom .player-bar__speech-slot {
+  top: calc(100% + 16px);
+  bottom: auto;
 }
 
 .player-bar__speech {
   position: relative;
   max-width: min(100%, 300px);
-  padding: 6px 12px;
+  padding: 8px 14px;
   border: var(--border-width) solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-weight: 600;
   line-height: 1.25;
+  transform-origin: 6px calc(100% + 16px);
   animation: speech 4s ease both;
 }
 
-.player-bar__speech::before {
+.player-bar--bottom .player-bar__speech {
+  transform-origin: 6px -16px;
+}
+
+.player-bar__speech::before,
+.player-bar__speech::after {
   content: '';
   position: absolute;
-  top: 50%;
-  left: -6px;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.player-bar__speech::before {
+  top: calc(100% + 1px);
+  left: 6px;
   width: 10px;
   height: 10px;
-  border-bottom: var(--border-width) solid var(--border-strong);
-  border-left: var(--border-width) solid var(--border-strong);
-  background: inherit;
-  transform: translateY(-50%) rotate(45deg);
+}
+
+.player-bar__speech::after {
+  top: calc(100% + 12px);
+  left: 0;
+  width: 6px;
+  height: 6px;
+}
+
+.player-bar--bottom .player-bar__speech::before {
+  top: auto;
+  bottom: calc(100% + 1px);
+}
+
+.player-bar--bottom .player-bar__speech::after {
+  top: auto;
+  bottom: calc(100% + 12px);
 }
 
 @keyframes speech {
   0% {
-    transform: translateX(-6px) scale(0.92);
+    transform: scale(0.4);
     opacity: 0;
   }
-  6%,
+  7%,
   88% {
     transform: none;
     opacity: 1;
@@ -1304,6 +1338,12 @@
   transform: translateY(-2px);
 }
 
+/* Play opens its choices (D-61), so it is a button that looks like the Tutorial card. */
+button.welcome-card {
+  appearance: none;
+  width: 100%;
+}
+
 .welcome-card__title {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
@@ -1356,8 +1396,42 @@
   text-align: center;
 }
 
-.welcome-back .row {
-  justify-content: center;
+/* Choices in a dialog (D-61): full-width buttons of one size, stacked like the big chess apps'. The
+   one most players want comes last, in colour, nearest the thumb. */
+.choice-buttons {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+}
+
+.choice-button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 20px;
+  border-radius: min(var(--radius-button), 14px);
+  text-align: center;
+}
+
+.choice-button__title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.choice-button__detail {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.button--primary .choice-button__detail {
+  color: inherit;
+  opacity: 0.85;
 }
 
 @media (prefers-reduced-motion: reduce) {

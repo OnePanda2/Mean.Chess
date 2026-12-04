@@ -241,7 +241,9 @@ describe('hints and the computer’s voice (D-60)', () => {
     expect(square('f3').className).toContain('square--suggested')
     expect(square('h1').getAttribute('aria-label')).toContain('hint: move this piece')
     expect(button('Hint')).toHaveProperty('disabled', true)
-    expect(screen.getByText((text) => LINES.nice.hint.includes(text))).toBeTruthy()
+    const said = screen.getByText((text) => LINES.nice.hint.includes(text))
+    // A thought bubble from the computer's bar above the board, clear of its taken pieces (D-61).
+    expect(said.closest('.player-bar')?.classList).toContain('player-bar--top')
     await user.click(square('h1'))
     await user.click(square('f3'))
     expect(document.querySelector('.square--suggested')).toBeNull()

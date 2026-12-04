@@ -14,6 +14,7 @@ import { themeById } from './themes.ts'
 import { loadTutorialProgress } from './tutorialProgress.ts'
 import { pageHref } from './pages.ts'
 import { showBanner } from '../platform/ads.ts'
+import { onlineAvailable } from './online/api.ts'
 
 /** A king about to eat one of his own pawns to escape a back-rank mate (Royal Cannibalism). */
 const ART_FEN = 'k7/8/8/8/8/8/5PPP/4r1K1 w - - 0 1'
@@ -52,9 +53,17 @@ function describe(game: GameRecord, opponent: Opponent): string {
   return `You’re playing ${sideName(opponent.human)} against the computer (${level}).${turn}`
 }
 
+/** "Computer (Mean). Your move.": one line on a button. */
+function briefly(game: GameRecord, opponent: Opponent): string {
+  const toMove = currentPosition(game).sideToMove
+  if (opponent.kind === 'friend') return `Friend on this device. ${sideName(toMove)} to move.`
+  return `Computer (${LEVEL_TEXT[opponent.level].name}). ${toMove === opponent.human ? 'Your' : 'Its'} move.`
+}
+
 /**
  * Coming back to the app with a game left unfinished (D-60): carry on where it was left, or start a
- * new game against the same opponent. Asked once per visit; closing it leaves both on the Play card.
+ * new game against the same opponent. Asked once per visit; closing it leaves both behind Play.
+ * Two buttons of the same size, Continue last and in colour, where the thumb is (D-61).
  */
 function WelcomeBack({
   game,
@@ -72,14 +81,53 @@ function WelcomeBack({
           <MiniBoard fen={toMeanFen(currentPosition(game))} label="Your unfinished game" />
         </div>
         <p>{describe(game, opponent)}</p>
-        <div className="row">
-          <a className="button button--primary" href={pageHref('/play/')}>
-            Continue game
+        <div className="choice-buttons">
+          <a className="button choice-button" href={newGameHref(opponent)}>
+            <span className="choice-button__title">New game</span>
           </a>
-          <a className="button" href={newGameHref(opponent)}>
-            New game
+          <a className="button button--primary choice-button" href={pageHref('/play/')}>
+            <span className="choice-button__title">Continue game</span>
           </a>
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * What Play offers (D-61): a friend online, the computer (or a friend on this device, in the New game
+ * dialog), and the unfinished game if there is one. Buttons of one size, never underlined links.
+ */
+function PlayChoices({
+  online,
+  unfinished,
+  opponent,
+  onClose,
+}: {
+  readonly online: boolean
+  readonly unfinished: GameRecord | null
+  readonly opponent: Opponent
+  readonly onClose: () => void
+}) {
+  return (
+    <Modal title="Play" onClose={onClose}>
+      <div className="choice-buttons">
+        {online && (
+          <a className="button choice-button" href={pageHref('/online/')}>
+            <span className="choice-button__title">Play online</span>
+            <span className="choice-button__detail">Invite a friend with a link</span>
+          </a>
+        )}
+        <a className="button choice-button" href={pageHref('/play/', '?new=computer')}>
+          <span className="choice-button__title">Play the computer</span>
+          <span className="choice-button__detail">Nice, Mean, Ruthless, or a friend here</span>
+        </a>
+        {unfinished && (
+          <a className="button button--primary choice-button" href={pageHref('/play/')}>
+            <span className="choice-button__title">Continue your game</span>
+            <span className="choice-button__detail">{briefly(unfinished, opponent)}</span>
+          </a>
+        )}
       </div>
     </Modal>
   )
@@ -101,6 +149,10 @@ export function WelcomeApp() {
   const [opponent] = useState(loadOpponent)
   const gameInProgress = unfinished !== null
   const [welcomeBack, setWelcomeBack] = useState(() => unfinished !== null && !resumeAsked())
+  const [choosing, setChoosing] = useState(false)
+  const online = onlineAvailable()
+  // With only the computer to offer, Play goes straight to the New game dialog.
+  const choices = online || gameInProgress
   useEffect(() => {
     if (welcomeBack) markResumeAsked()
   }, [welcomeBack])
@@ -110,6 +162,24 @@ export function WelcomeApp() {
     : progress.lesson > 0
       ? `Continue at lesson ${progress.lesson + 1} of ${LESSONS.length}.`
       : `${LESSONS.length} short lessons on a real board. A few minutes.`
+
+  const playCard = (
+    <>
+      <span className="welcome-card__title">Play</span>
+      <span className="welcome-card__subtitle">
+        {gameInProgress
+          ? 'Continue your game or start a new one'
+          : online
+            ? 'Online or against the computer'
+            : 'The computer or a friend'}
+      </span>
+      <span className="welcome-card__detail">
+        {online
+          ? 'A friend anywhere, a friend on this device, or three levels of computer from Nice to Ruthless.'
+          : 'Three levels of computer, from Nice to Ruthless, or a friend on this device.'}
+      </span>
+    </>
+  )
 
   return (
     <PieceStyleContext value={themeById(appearance.theme).pieceStyle}>
@@ -137,29 +207,26 @@ export function WelcomeApp() {
             <span className="welcome-card__subtitle">Learn how to play</span>
             <span className="welcome-card__detail">{tutorialDetail}</span>
           </a>
-          <a className="welcome-card welcome-card--large" href={pageHref('/play/', gameInProgress ? '' : '?new=choose')}>
-            <span className="welcome-card__title">Play</span>
-            <span className="welcome-card__subtitle">{gameInProgress ? 'Continue your game' : 'The computer or a friend'}</span>
-            <span className="welcome-card__detail">
-              {gameInProgress
-                ? 'Pick up where you left off.'
-                : 'Three levels of computer, from Nice to Ruthless, or a friend on this device.'}
-            </span>
-          </a>
+          {choices ? (
+            <button type="button" className="welcome-card welcome-card--large" onClick={() => setChoosing(true)}>
+              {playCard}
+            </button>
+          ) : (
+            <a className="welcome-card welcome-card--large" href={pageHref('/play/', '?new=choose')}>
+              {playCard}
+            </a>
+          )}
         </nav>
 
         <p className="welcome__more">
-          {gameInProgress && (
-            <>
-              <a href={newGameHref(opponent)}>Start a new game instead</a>
-              {' · '}
-            </>
-          )}
           <a href={pageHref('/rules/')}>Read the full rules →</a>
         </p>
       </main>
       <Footer />
       {themeOpen && <ThemeDialog appearance={appearance} onChange={setAppearance} onClose={() => setThemeOpen(false)} />}
+      {choosing && (
+        <PlayChoices online={online} unfinished={unfinished} opponent={opponent} onClose={() => setChoosing(false)} />
+      )}
       {welcomeBack && unfinished && (
         <WelcomeBack game={unfinished} opponent={opponent} onClose={() => setWelcomeBack(false)} />
       )}

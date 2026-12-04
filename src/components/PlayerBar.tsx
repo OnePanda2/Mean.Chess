@@ -30,6 +30,8 @@ function described(pieces: readonly Piece[]): string {
 
 export interface PlayerBarProps {
   readonly color: Color
+  /** Above or below the board: the speech bubble rises from a bar above, and hangs from one below. */
+  readonly place: 'top' | 'bottom'
   /** "You", "Computer", or the side's name between friends. */
   readonly name: string
   /** The computer's level, for instance. */
@@ -49,6 +51,7 @@ export interface PlayerBarProps {
  */
 export function PlayerBar({
   color,
+  place,
   name,
   detail = null,
   spoils,
@@ -68,7 +71,7 @@ export function PlayerBar({
   return (
     <div
       role="group"
-      className={`player-bar${toMove ? ' player-bar--to-move' : ''}`}
+      className={`player-bar player-bar--${place}${toMove ? ' player-bar--to-move' : ''}`}
       aria-label={`${name === sideName(color) ? name : `${name}, ${sideName(color)}`}${thinking ? ', thinking' : toMove ? ', to move' : ''}`}
     >
       <span className={`player-bar__avatar player-bar__avatar--${color}`} aria-hidden="true">

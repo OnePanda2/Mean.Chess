@@ -253,6 +253,17 @@ async function follow(selector: string, text: string, path: string): Promise<str
   return path
 }
 
+/** Taps Play on the welcome page and returns what its dialog offers (D-61): "Play online / …". */
+async function choosePlay(): Promise<string> {
+  await click('button.welcome-card', 'Play')
+  return waitFor('the Play choices', () =>
+    page().evaluate<string | null>(`(() => {
+      const dialog = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector('h2')?.textContent === 'Play')
+      return dialog ? [...dialog.querySelectorAll('.choice-button__title')].map((e) => e.textContent).join(' / ') : null
+    })()`),
+  )
+}
+
 /** Clicks the first element matching the selector whose text includes `text`. */
 async function click(selector: string, text = ''): Promise<void> {
   const clicked = await page().evaluate<boolean>(`(() => {
@@ -337,10 +348,15 @@ await step('launch: the welcome page', async () => {
   return `${await pathOf()} "${title}"; ${await page().evaluate<string>('navigator.userAgent')}`
 })
 
-await step('links: welcome card → play', async () => {
-  await follow('a.welcome-card', 'Play', '/play/index.html')
+await step('links: welcome card → Play → the computer', async () => {
+  // Play offers its choices as buttons of one size (D-61); no game yet, so nothing to continue.
+  const offered = await choosePlay()
+  if (offered !== 'Play online / Play the computer') throw new Error(`offered: ${offered}`)
+  await sleep(500)
+  await shot('01b-play-choices')
+  await follow('[role="dialog"] a', 'Play the computer', '/play/index.html')
   await shot('02-play-new-game-dialog')
-  return pathOf()
+  return `${offered}; ${await pathOf()}`
 })
 
 await step('computer opponent (worker)', async () => {
@@ -402,10 +418,16 @@ await step('game screen: Hint marks a move, and the computer says something', as
     const count = await page().evaluate<number>(`document.querySelectorAll('.square--suggested').length`)
     return count === 2 ? count : null
   }, 30_000)
-  const said = await page().evaluate<string>(`document.querySelector('.player-bar__speech')?.textContent ?? ''`)
   await sleep(1_000)
+  // A thought bubble above the computer's bar, clear of its name and taken pieces (D-61).
+  const bubble = await page().evaluate<{ said: string; bottom: number; barTop: number; top: number }>(`(() => {
+    const speech = document.querySelector('.player-bar__speech')
+    const box = speech?.getBoundingClientRect()
+    return { said: speech?.textContent ?? '', bottom: box?.bottom ?? 0, top: box?.top ?? 0, barTop: speech?.closest('.player-bar')?.getBoundingClientRect().top ?? 0 }
+  })()`)
   await shot('03e-hint')
-  return `${String(marked)} squares marked; the computer said "${said}"`
+  if (!bubble.said || bubble.bottom > bubble.barTop || bubble.top < 0) throw new Error(`the bubble: ${JSON.stringify(bubble)}`)
+  return `${String(marked)} squares marked; the computer said "${bubble.said}" ${String(Math.round(bubble.barTop - bubble.bottom))} px above its bar`
 })
 
 await step('game screen: the Options sheet, closed by back', async () => {
@@ -455,7 +477,14 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   // Back closes the question and stays on the welcome page.
   pressBack()
   await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
-  return `home; "${asked}", closed by back on ${await pathOf()}`
+  // Play now offers the unfinished game too, last (D-61); back closes that as well.
+  const offered = await choosePlay()
+  if (offered !== 'Play online / Play the computer / Continue your game') throw new Error(`offered: ${offered}`)
+  await sleep(500)
+  await shot('03f-play-choices')
+  pressBack()
+  await waitFor('the choices to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  return `home; "${asked}", closed by back on ${await pathOf()}; Play offers ${offered}`
 })
 
 for (const [label, path, name] of [
@@ -500,7 +529,7 @@ await step('storage survives closing the app', async () => {
   // A freshly launched app on the software-drawn emulator paints late: wait before the picture.
   await sleep(3_000)
   await shot('08a-welcome-back')
-  if (asked !== 'Continue game / New game') throw new Error(`asked: ${asked}`)
+  if (asked !== 'New game / Continue game') throw new Error(`asked: ${asked}`)
   await navigate('/play/index.html', '/play/index.html')
   const e4 = await page().evaluate<string>(`[...document.querySelectorAll('.board__squares [aria-label]')].map((e) => e.getAttribute('aria-label')).find((l) => l.startsWith('e4,')) ?? ''`)
   if (!/white/i.test(e4)) throw new Error(`the saved game is gone: e4 is "${e4}"`)
@@ -725,7 +754,8 @@ await step('back button: back a page, then out of the app from the welcome page'
   await sleep(1_000)
   await launch()
   await waitForPath(WELCOME)
-  await follow('a.welcome-card', 'Play', '/play/index.html')
+  await choosePlay()
+  await follow('[role="dialog"] a', 'Play the computer', '/play/index.html')
   // A first visit opens the New game dialog; back closes it before leaving the page.
   if (await dialogOpen()) {
     pressBack()
