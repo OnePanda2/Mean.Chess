@@ -486,8 +486,12 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   emulator smoke test on Android 16 (WebView 133: dark bars, page between them) and Android 17
   (WebView 145: the page behind the bars, icons per theme). Vibration got its own switch (D-56);
   ads and the rate prompt as built are D-57. The founder picked icon B, the Warlord; the final icon
-  and the splash screen are built (B4, D-58). Waiting for the founder: the sound demo and the feel of
-  the debug APK. Still to do: B5 `/support/` and the privacy page's app section, B9 usage counters.
+  and the splash screen are built (B4, D-58). The founder approved the sounds; vibration is untested
+  by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
+  screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
+  sheet, one fixed screen, and back during a game asking to resign. Built as D-59; waiting for the
+  founder to try it. Still to do: B5 `/support/` and the privacy page's app section, B9 usage
+  counters, and the same layout for the online game screen once D-59 is approved.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 

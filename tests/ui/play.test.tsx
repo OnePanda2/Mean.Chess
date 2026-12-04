@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PlayApp } from '../../src/app/PlayApp.tsx'
 import { exportGame, newGame, parseMeanFen } from '../../src/engine/index.ts'
+import { pageTookBack } from '../../src/platform/index.ts'
 
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
 const moveList = () => within(screen.getByRole('region', { name: 'Moves' }))
@@ -190,5 +191,119 @@ describe('the play page', () => {
     await user.click(screen.getByRole('button', { name: 'View the board' }))
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(status().getByText('White to move')).toBeTruthy()
+  })
+
+  it('shows each player above and below the board, with the pieces they took (D-59)', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    const bars = () => [...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))
+    // White plays from the bottom; the side to move is marked.
+    expect(bars()).toEqual(['Black', 'White, to move'])
+    for (const [from, to] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] as const) {
+      await user.click(square(from))
+      await user.click(square(to))
+    }
+    const white = screen.getByRole('group', { name: 'White' })
+    expect(within(white).getByText('Took a pawn. Ahead by 1.')).toBeTruthy()
+    expect(white.querySelectorAll('.player-bar__group--taken .piece-image--black')).toHaveLength(1)
+    expect(white.textContent).toContain('+1')
+    await user.click(screen.getByRole('button', { name: 'Flip board' }))
+    expect(bars()).toEqual(['White', 'Black, to move'])
+  })
+
+  it("marks in red the pieces a player's own king ate", async () => {
+    window.history.replaceState(null, '', '/?scenario=cannibal-back-rank')
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    await user.click(square('g1'))
+    await user.click(square('f2'))
+    const white = screen.getByRole('group', { name: 'White' })
+    expect(white.querySelectorAll('.player-bar__group--eaten .piece-image--white')).toHaveLength(1)
+    expect(within(white).getByText(/Their king ate a pawn of their own/)).toBeTruthy()
+  })
+
+  it('steps back and forward through the game without changing it (D-59)', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    const previous = () => screen.getByRole('button', { name: 'Previous move' })
+    const next = () => screen.getByRole('button', { name: 'Next move' })
+    expect(previous()).toHaveProperty('disabled', true)
+    for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3']] as const) {
+      await user.click(square(from))
+      await user.click(square(to))
+    }
+    expect(next()).toHaveProperty('disabled', true)
+    await user.click(previous())
+    await user.click(previous())
+    // After 1. e4: the knight is home, Black's pawn has not moved, and the board can't be played on.
+    expect(square('g1').getAttribute('aria-label')).toBe('g1, white knight')
+    expect(square('e5').getAttribute('aria-label')).toBe('e5, empty')
+    expect(document.querySelector('.board--inactive')).not.toBeNull()
+    expect(screen.getByText('After move 1 of 3')).toBeTruthy()
+    expect(moveList().getByRole('button', { name: 'e4' }).getAttribute('aria-current')).toBe('step')
+    // The game itself is unchanged.
+    expect(status().getByText('Black to move')).toBeTruthy()
+    await user.click(next())
+    expect(square('e5').getAttribute('aria-label')).toBe('e5, black pawn')
+    // Any move in the list shows its position; a tap on the board returns to the game.
+    await user.click(moveList().getByRole('button', { name: 'e5' }))
+    expect(screen.getByText('After move 2 of 3')).toBeTruthy()
+    await user.click(square('a1'))
+    expect(square('f3').getAttribute('aria-label')).toBe('f3, white knight')
+    expect(next()).toHaveProperty('disabled', true)
+    expect(document.querySelector('.board--inactive')).toBeNull()
+  })
+
+  it('returns to the game when a move is made, and with the arrow keys', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    await user.click(square('d2'))
+    await user.click(square('d4'))
+    await user.keyboard('{ArrowLeft}')
+    expect(square('d4').getAttribute('aria-label')).toBe('d4, empty')
+    await user.keyboard('{ArrowRight}')
+    expect(square('d4').getAttribute('aria-label')).toBe('d4, white pawn')
+    await user.click(screen.getByRole('button', { name: 'Previous move' }))
+    // Undo changes the game, so the board shows the game again.
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('button', { name: 'Next move' })).toHaveProperty('disabled', true)
+    expect(moveList().getByText('No moves yet.')).toBeTruthy()
+  })
+
+  it('keeps the arrow keys for moving around the board when the keyboard brought the focus there', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    // The focus leaves the board, then comes back from the keyboard.
+    act(() => {
+      screen.getByRole('button', { name: 'Previous move' }).focus()
+      square('a1').focus()
+    })
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(square('b1'))
+    expect(screen.getByRole('button', { name: 'Previous move' })).toHaveProperty('disabled', false)
+    expect(screen.queryByText(/After move/)).toBeNull()
+  })
+
+  it("asks before resigning when Android's back button is pressed during a game (D-59)", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<PlayApp />)
+    // No move yet: back leaves the page as usual.
+    expect(pageTookBack()).toBe(false)
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    let took = false
+    act(() => {
+      took = pageTookBack()
+    })
+    expect(took).toBe(true)
+    const dialog = screen.getByRole('dialog', { name: 'Resign as Black?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Resign' }))
+    expect(document.querySelectorAll('.end-badge--flag')).toHaveLength(1)
+    // The game is over: back leaves the page.
+    expect(pageTookBack()).toBe(false)
+    unmount()
+    expect(pageTookBack()).toBe(false)
   })
 })

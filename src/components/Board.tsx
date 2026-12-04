@@ -234,6 +234,9 @@ export function Board({
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   useMoveFeedback(transition, position, ending)
   const [focusSquare, setFocusSquare] = useState<Square>(squareAtPlace(0, 7, flipped))
+  // Whether the board has the focus from a tap or click. Then the arrow keys belong to the page,
+  // which steps through the game with them (D-59); from the keyboard they move around the board.
+  const pointerFocus = useRef(false)
 
   const targets = new Map<Square, Hint>()
   if (selected !== null) {
@@ -268,6 +271,7 @@ export function Board({
       if (event.key === 'Escape') onDeselect?.()
       return
     }
+    if (pointerFocus.current) return
     event.preventDefault()
     const { col, row } = placeOf(focusSquare, flipped)
     const next = squareAtPlace(Math.min(7, Math.max(0, col + step[0])), Math.min(7, Math.max(0, row + step[1])), flipped)
@@ -280,6 +284,14 @@ export function Board({
       className={`board${interactive ? '' : ' board--inactive'}${animate ? '' : ' board--still'}`}
       style={{ '--slice-duration': `${SLICE_MS}ms` } as CSSProperties}
       onKeyDown={moveFocus}
+      onPointerDown={() => {
+        pointerFocus.current = true
+      }}
+      onBlur={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          pointerFocus.current = false
+        }
+      }}
     >
       <div className="board__squares" role="group" aria-label="Mean Chess board">
         {VISUAL_ORDER.map((index) => {

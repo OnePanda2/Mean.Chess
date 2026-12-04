@@ -5,6 +5,8 @@ import {
   canShare,
   chromeMajor,
   EDGE_TO_EDGE_FROM_CHROME,
+  pageTookBack,
+  setBackHandler,
   share,
   startPlatform,
   styleSystemBars,
@@ -40,6 +42,18 @@ describe("Android's back button", () => {
   it('goes back a page, or home when there is no page to go back to', () => {
     expect(backAction({ dialogOpen: false, onWelcome: false, canGoBack: true })).toBe('back')
     expect(backAction({ dialogOpen: false, onWelcome: false, canGoBack: false })).toBe('home')
+  })
+
+  it('lets the page answer it first, and only while the page wants to', () => {
+    expect(pageTookBack()).toBe(false)
+    const handler = vi.fn(() => true)
+    setBackHandler(handler)
+    expect(pageTookBack()).toBe(true)
+    handler.mockReturnValue(false)
+    expect(pageTookBack()).toBe(false)
+    setBackHandler(null)
+    expect(pageTookBack()).toBe(false)
+    expect(handler).toHaveBeenCalledTimes(2)
   })
 })
 

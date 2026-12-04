@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
 import {
   analyze,
   currentPosition,
@@ -8,6 +16,7 @@ import {
   parseMeanFen,
   toMeanFen,
   toUci,
+  type Color,
   type Explanation,
   type GameRecord,
   type Outcome,
@@ -22,14 +31,19 @@ import { ScenarioLab } from '../components/ScenarioLab.tsx'
 import { NewGameDialog } from '../components/NewGameDialog.tsx'
 import { ThemeDialog } from '../components/ThemeDialog.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
-import { CapturedPieces, MoveList, StatusPanel } from '../components/SidePanel.tsx'
+import { ChevronIcon, MenuIcon } from '../components/Icons.tsx'
+import { PlayerBar } from '../components/PlayerBar.tsx'
+import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
 import { useAppearance } from './appearance.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
+import { setBackHandler } from '../platform/index.ts'
 import { gameFinished } from '../platform/review.ts'
 import { recordResult, resultFor, type Skill } from './autoLevel.ts'
 import { useComputer } from './computer.ts'
 import { endingBadges, endingTimeline } from './ending.ts'
 import { canUndo, computerToMove, createState, gameReducer, type GameState } from './gameState.ts'
+import { useHistory } from './history.ts'
+import { materialLead, spoilsOf } from './material.ts'
 import { FRIEND, LEVEL_TEXT, computerColor, type Opponent } from './opponent.ts'
 import { findScenario, type Scenario } from './scenarios.ts'
 import {
@@ -86,6 +100,45 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+/** Below this width the game fills one screen and the panel becomes the Options sheet (D-59). */
+const COMPACT = '(max-width: 999.98px)'
+
+function matches(query: string): boolean {
+  try {
+    return window.matchMedia(query).matches
+  } catch {
+    return false
+  }
+}
+
+/** Whether the page is laid out for a phone (layout.css uses the same width). */
+function useCompact(): boolean {
+  const [compact, setCompact] = useState(() => matches(COMPACT))
+  useEffect(() => {
+    let list: MediaQueryList
+    try {
+      list = window.matchMedia(COMPACT)
+    } catch {
+      return
+    }
+    const update = (): void => {
+      setCompact(list.matches)
+    }
+    list.addEventListener('change', update)
+    return () => {
+      list.removeEventListener('change', update)
+    }
+  }, [])
+  return compact
+}
+
+/** Who sits behind each side of the board, as the bars above and below it name them. */
+function seat(color: Color, opponent: Opponent): { readonly name: string; readonly detail: string | null } {
+  if (opponent.kind !== 'computer') return { name: sideName(color), detail: null }
+  if (color === opponent.human) return { name: 'You', detail: null }
+  return { name: 'Computer', detail: `${LEVEL_TEXT[opponent.level].name}${opponent.auto === true ? ' · Auto' : ''}` }
+}
+
 /** A deep link (/play/?scenario=id) wins over the saved game; otherwise resume or start fresh. */
 function initialState(): GameState {
   const preferences = loadPreferences()
@@ -117,7 +170,13 @@ export function PlayApp() {
     null,
   )
   const playArea = useRef<HTMLElement>(null)
+  const optionsButton = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
   const computer = useComputer()
+  const compact = useCompact()
+  // The Options sheet: the side panel, opened over the game on phones (D-59).
+  const [sheet, setSheet] = useState(false)
+  const sheetOpen = compact && sheet
 
   const { game, opponent } = state
   const settled = useMemo(() => settledSkill(skill, game, opponent), [skill, game, opponent])
@@ -132,6 +191,11 @@ export function PlayApp() {
   )
   const position = currentPosition(game)
   const analysis = useMemo(() => analyze(position), [position])
+  // ‹ and › look back through the game; the game itself goes on unchanged (D-59).
+  const history = useHistory(game, state.transition)
+  const shown = history.position
+  const shownAnalysis = useMemo(() => (shown === position ? analysis : analyze(shown)), [shown, position, analysis])
+  const spoils = useMemo(() => spoilsOf(game, history.ply), [game, history.ply])
   const lastMove = game.moves.at(-1) ?? null
   const over = game.outcome !== null
   const thinking = computerToMove(state)
@@ -198,6 +262,59 @@ export function PlayApp() {
       computer.cancel()
     }
   }, [thinking, level, game, computer])
+  // Phones: the game fills the screen and never scrolls away (layout.css, D-59).
+  useEffect(() => {
+    document.documentElement.classList.add('game-screen')
+    return () => {
+      document.documentElement.classList.remove('game-screen')
+    }
+  }, [])
+  // Android's back button during a game is an attempt to resign: it asks first (D-59).
+  const onBack = useEffectEvent((): boolean => {
+    if (sheetOpen) {
+      setSheet(false)
+      return true
+    }
+    if (dialog !== 'none' || game.outcome !== null || game.moves.length === 0) return false
+    setDialog('resign')
+    return true
+  })
+  useEffect(() => {
+    setBackHandler(() => onBack())
+    return () => {
+      setBackHandler(null)
+    }
+  }, [])
+  // The arrow keys step through the game too, unless a field or a dialog needs them.
+  const onArrow = useEffectEvent((event: KeyboardEvent): void => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    // The board takes them when the keyboard brought the focus there (Board.tsx).
+    const target = event.target
+    if (target instanceof Element && target.closest('input, textarea, select')) return
+    if (document.querySelector('[role="dialog"]')) return
+    event.preventDefault()
+    if (event.key === 'ArrowLeft') stepBack()
+    else history.forward()
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent): void => {
+      onArrow(event)
+    }
+    document.addEventListener('keydown', listener)
+    return () => {
+      document.removeEventListener('keydown', listener)
+    }
+  }, [])
+  // The sheet takes the focus while open and gives it back to the Options button.
+  useEffect(() => {
+    if (!sheetOpen) return
+    const button = optionsButton.current
+    panel.current?.querySelector<HTMLElement>('button, [href]')?.focus({ preventScroll: true })
+    return () => {
+      button?.focus({ preventScroll: true })
+    }
+  }, [sheetOpen])
   useEffect(() => {
     // A deep link is consumed once; a reload then resumes the game being played.
     const params = new URLSearchParams(window.location.search)
@@ -205,6 +322,26 @@ export function PlayApp() {
       window.history.replaceState(null, '', window.location.pathname)
     }
   }, [])
+
+  /** One move back. A piece picked up in the game is put down first. */
+  function stepBack(): void {
+    if (state.selected !== null) dispatch({ type: 'deselect' })
+    history.back()
+  }
+
+  function closeSheetOnEscape(event: ReactKeyboardEvent): void {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    setSheet(false)
+  }
+
+  /** A choice in the Options sheet closes it, so the board is in view again. */
+  function fromSheet(action: () => void): () => void {
+    return () => {
+      setSheet(false)
+      action()
+    }
+  }
 
   function showBoard(): void {
     const area = playArea.current
@@ -296,92 +433,208 @@ export function PlayApp() {
         ? `${lastMove ? `${lastNotation}. ` : ''}The computer is thinking.`
         : `${lastMove ? `The computer played ${lastNotation}. ` : ''}Your move.`
 
+  const topColor: Color = state.flipped ? 'white' : 'black'
+  const bottomColor: Color = state.flipped ? 'black' : 'white'
+  const thinkingColor = thinking ? computerColor(opponent) : null
+  const bar = (color: Color) => {
+    const { name, detail } = seat(color, opponent)
+    return (
+      <PlayerBar
+        color={color}
+        name={name}
+        detail={detail}
+        spoils={spoils[color]}
+        lead={materialLead(shown, color)}
+        toMove={!over && position.sideToMove === color}
+        thinking={thinkingColor === color}
+      />
+    )
+  }
+
   return (
     <PieceStyleContext value={themeById(appearance.theme).pieceStyle}>
-      <TopBar current="play" onTheme={() => setDialog('theme')} />
-      <main id="main">
-        <h1 className="sr-only">Play Mean Chess</h1>
-        <section className="play" aria-label="Game" ref={playArea}>
-          <div className="play__board">
-            {state.scenario && (
-              <div className="card scenario-card">
-                <p className="card__eyebrow">Scenario · {state.scenario.group}</p>
-                <h2 className="card__title">{state.scenario.title}</h2>
-                <p>{state.scenario.prompt}</p>
+      <div className="play-page">
+        <TopBar current="play" onTheme={() => setDialog('theme')} />
+        <main id="main" className="play-main">
+          <h1 className="sr-only">Play Mean Chess</h1>
+          <section className="play" aria-label="Game" ref={playArea}>
+            <div className="play__board">
+              {bar(topColor)}
+              {/* While looking back, a tap on the board returns to the game. */}
+              <div className="play__frame" onClick={history.live ? undefined : history.toLive}>
+                <Board
+                  position={shown}
+                  analysis={shownAnalysis}
+                  selected={history.live ? state.selected : null}
+                  lastMove={history.lastMove}
+                  flipped={state.flipped}
+                  interactive={history.live && !over && !thinking}
+                  transition={history.transition}
+                  animate={appearance.animations}
+                  ending={history.live ? ending : null}
+                  onSquare={(square) => {
+                    dispatch({ type: 'square', square })
+                  }}
+                  onDeselect={() => {
+                    dispatch({ type: 'deselect' })
+                  }}
+                  onHint={(explanation) => {
+                    setHover({ selected: state.selected, ply: game.moves.length, explanation })
+                  }}
+                />
               </div>
-            )}
-            <Board
-              position={position}
-              analysis={analysis}
-              selected={state.selected}
-              lastMove={lastMove}
-              flipped={state.flipped}
-              interactive={!over && !thinking}
-              transition={state.transition}
-              animate={appearance.animations}
-              ending={ending}
-              onSquare={(square) => {
-                dispatch({ type: 'square', square })
-              }}
-              onDeselect={() => {
-                dispatch({ type: 'deselect' })
-              }}
-              onHint={(explanation) => {
-                setHover({ selected: state.selected, ply: game.moves.length, explanation })
-              }}
-            />
-            <p className="sr-only" aria-live="polite">
-              {announcement}
-            </p>
-          </div>
-
-          <aside className="play__panel" aria-label="Game panel">
-            <StatusPanel
-              game={game}
-              analysis={analysis}
-              sideToMove={position.sideToMove}
-              hint={hint}
-              opponent={opponent}
-              thinking={thinking}
-              notice={notice}
-              resultShown={reached !== null}
-            />
-            <div className="card controls" role="group" aria-label="Game controls">
-              <button type="button" className="button" onClick={() => openNewGame(opponent)}>
-                New game
-              </button>
-              <button
-                type="button"
-                className="button"
-                disabled={!canUndo(state)}
-                onClick={() => {
-                  dispatch({ type: 'undo' })
-                }}
-              >
-                Undo
-              </button>
-              <button type="button" className="button" onClick={() => dispatch({ type: 'flip' })}>
-                Flip board
-              </button>
-              <button type="button" className="button" disabled={over || thinking} onClick={() => setDialog('draw')}>
-                Draw
-              </button>
-              <button type="button" className="button" disabled={over} onClick={() => setDialog('resign')}>
-                Resign
-              </button>
-              <button type="button" className="button" onClick={() => setDialog('scenarios')}>
-                Scenarios
-              </button>
-              <button type="button" className="button" onClick={() => setDialog('rules')}>
-                Rules
-              </button>
+              {bar(bottomColor)}
+              <div className="play__info">
+                {!history.live ? (
+                  <p className="status-line status-line--history">
+                    {history.ply === 0
+                      ? 'The starting position'
+                      : `After move ${String(history.ply)} of ${String(game.moves.length)}`}
+                    <button type="button" className="link-button" onClick={history.toLive}>
+                      Back to the game
+                    </button>
+                  </p>
+                ) : over && reached === 'result' ? (
+                  <div className="play__after">
+                    <p className="play__result">{outcomeTitle(game.outcome, opponent)}</p>
+                    <div className="row">
+                      <button type="button" className="button button--primary" onClick={() => start(opponent)}>
+                        Play again
+                      </button>
+                      <button type="button" className="button" onClick={() => openNewGame(opponent)}>
+                        New game
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <StatusLine
+                    game={game}
+                    analysis={analysis}
+                    sideToMove={position.sideToMove}
+                    hint={hint}
+                    opponent={opponent}
+                    notice={notice}
+                  />
+                )}
+                {state.scenario && (
+                  <div className="card scenario-card">
+                    <p className="card__eyebrow">Scenario · {state.scenario.group}</p>
+                    <h2 className="card__title">{state.scenario.title}</h2>
+                    <p>{state.scenario.prompt}</p>
+                  </div>
+                )}
+              </div>
+              <div className="play__toolbar" role="group" aria-label="Options and moves">
+                <button
+                  ref={optionsButton}
+                  type="button"
+                  className="toolbar-button play__options"
+                  aria-expanded={sheetOpen}
+                  aria-controls="game-panel"
+                  onClick={() => setSheet(true)}
+                >
+                  <MenuIcon />
+                  <span>Options</span>
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  aria-label="Previous move"
+                  disabled={!history.canBack}
+                  onClick={stepBack}
+                >
+                  <ChevronIcon direction="left" />
+                </button>
+                <button
+                  type="button"
+                  className={`toolbar-button${history.live ? '' : ' toolbar-button--behind'}`}
+                  aria-label="Next move"
+                  disabled={!history.canForward}
+                  onClick={history.forward}
+                >
+                  <ChevronIcon direction="right" />
+                </button>
+              </div>
+              <p className="sr-only" aria-live="polite">
+                {announcement}
+              </p>
             </div>
-            <MoveList game={game} notation={state.notation} />
-            <CapturedPieces game={game} />
-          </aside>
-        </section>
-      </main>
-      <Footer />
+
+            {sheetOpen && <div className="sheet-backdrop" aria-hidden="true" onClick={() => setSheet(false)} />}
+            <aside
+              ref={panel}
+              id="game-panel"
+              className={`play__panel${sheetOpen ? ' play__panel--open' : ''}`}
+              role={sheetOpen ? 'dialog' : undefined}
+              aria-modal={sheetOpen ? true : undefined}
+              aria-label={sheetOpen ? 'Options' : 'Game panel'}
+              tabIndex={sheetOpen ? -1 : undefined}
+              onKeyDown={sheetOpen ? closeSheetOnEscape : undefined}
+            >
+              <div className="sheet__header">
+                <h2>Options</h2>
+                <button type="button" className="icon-button" aria-label="Close" onClick={() => setSheet(false)}>
+                  ×
+                </button>
+              </div>
+              <StatusPanel
+                game={game}
+                analysis={analysis}
+                sideToMove={position.sideToMove}
+                hint={hint}
+                opponent={opponent}
+                thinking={thinking}
+                notice={notice}
+                resultShown={reached !== null}
+              />
+              <div className="card controls" role="group" aria-label="Game controls">
+                <button type="button" className="button" onClick={fromSheet(() => openNewGame(opponent))}>
+                  New game
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={!canUndo(state)}
+                  onClick={fromSheet(() => dispatch({ type: 'undo' }))}
+                >
+                  Undo
+                </button>
+                <button type="button" className="button" onClick={fromSheet(() => dispatch({ type: 'flip' }))}>
+                  Flip board
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={over || thinking}
+                  onClick={fromSheet(() => setDialog('draw'))}
+                >
+                  Draw
+                </button>
+                <button type="button" className="button" disabled={over} onClick={fromSheet(() => setDialog('resign'))}>
+                  Resign
+                </button>
+                <button type="button" className="button" onClick={fromSheet(() => setDialog('scenarios'))}>
+                  Scenarios
+                </button>
+                <button type="button" className="button" onClick={fromSheet(() => setDialog('rules'))}>
+                  Rules
+                </button>
+              </div>
+              <MoveList
+                game={game}
+                notation={state.notation}
+                shown={history.ply}
+                onSelect={(ply) => {
+                  setSheet(false)
+                  if (state.selected !== null) dispatch({ type: 'deselect' })
+                  history.goTo(ply)
+                }}
+              />
+            </aside>
+          </section>
+        </main>
+        <Footer />
+      </div>
 
       {state.promotion && (
         <PromotionDialog

@@ -82,12 +82,29 @@ export function backAction(state: {
   return state.canGoBack ? 'back' : 'home'
 }
 
+let pageBack: (() => boolean) | null = null
+
+/**
+ * Lets the page answer the back button once no dialog is open: the handler returns true when it did
+ * something (the play page asks before resigning a game in progress, D-59). Null removes it.
+ */
+export function setBackHandler(handler: (() => boolean) | null): void {
+  pageBack = handler
+}
+
+/** Whether the page took the back button (exported for tests). */
+export function pageTookBack(): boolean {
+  return pageBack?.() ?? false
+}
+
 function onBack(canGoBack: boolean): void {
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
   const onWelcome = window.location.pathname === '/' || window.location.pathname === '/index.html'
-  switch (backAction({ dialogOpen: dialog !== null, onWelcome, canGoBack })) {
+  const action = backAction({ dialogOpen: dialog !== null, onWelcome, canGoBack })
+  if (action !== 'close-dialog' && pageTookBack()) return
+  switch (action) {
     case 'close-dialog':
-      // Every dialog closes on Escape (components/Modal.tsx).
+      // Every dialog closes on Escape (components/Modal.tsx, the play page's Options sheet).
       dialog?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       break
     case 'exit':

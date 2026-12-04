@@ -299,6 +299,18 @@ body::before {
   pointer-events: none;
 }
 
+/* The app: a strip of page colour behind the bottom banner and the system's navigation bar, so the
+   page never shows through around them (D-59). */
+html[data-platform='app'] body::after {
+  content: '';
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 45;
+  height: calc(env(safe-area-inset-bottom) + var(--ad-banner, 0px));
+  background: var(--bg);
+  pointer-events: none;
+}
+
 .modal-backdrop {
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     calc(max(16px, env(safe-area-inset-bottom)) + var(--ad-banner, 0px)) max(16px, env(safe-area-inset-left));

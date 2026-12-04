@@ -1,16 +1,62 @@
+import { useEffect, useRef } from 'react'
 import {
   TIER_NAMES,
   type Color,
   type Explanation,
   type GameRecord,
-  type Piece,
   type PositionAnalysis,
 } from '../engine/index.ts'
 import { LEVEL_TEXT, type Opponent } from '../app/opponent.ts'
 import { outcomeDetail, outcomeTitle, sideName, statusOf } from '../app/text.ts'
-import { PieceImage } from './PieceImage.tsx'
 
 const tierText = (tier: PositionAnalysis['activeTiers'][Color]): string => (tier === null ? 'nothing' : TIER_NAMES[tier])
+
+/** Whose turn it is, and what the player should know about their own king. */
+function turnAndStatus(game: GameRecord, analysis: PositionAnalysis, sideToMove: Color, opponent: Opponent) {
+  const yourTurn = opponent.kind === 'friend' || opponent.human === sideToMove
+  // Status messages speak to the player about their own king, so only on their turn.
+  const status = game.outcome || !yourTurn ? null : statusOf(analysis)
+  const turn = game.outcome
+    ? 'Game over'
+    : opponent.kind === 'friend'
+      ? `${sideName(sideToMove)} to move`
+      : yourTurn
+        ? 'Your move'
+        : 'The computer is thinking'
+  return { turn, status }
+}
+
+/**
+ * The phone's one line under the board (D-59): a warning about the player's king, a message from the
+ * computer or the hovered move's explanation when there is one, otherwise whose turn it is.
+ */
+export function StatusLine({
+  game,
+  analysis,
+  sideToMove,
+  hint,
+  opponent,
+  notice,
+}: {
+  readonly game: GameRecord
+  readonly analysis: PositionAnalysis
+  readonly sideToMove: Color
+  readonly hint: Explanation | null
+  readonly opponent: Opponent
+  readonly notice: string | null
+}) {
+  const { turn, status } = turnAndStatus(game, analysis, sideToMove, opponent)
+  const message = status ?? (hint ? { tone: 'hint', title: hint.title, detail: hint.detail } : null)
+  if (message) {
+    return (
+      <div className={`banner banner--${message.tone} status-line`}>
+        <strong>{message.title}</strong>
+        <span>{message.detail}</span>
+      </div>
+    )
+  }
+  return <p className="status-line status-line--turn">{notice ?? turn}</p>
+}
 
 export function StatusPanel({
   game,
@@ -34,16 +80,7 @@ export function StatusPanel({
   /** A short message from the computer, such as a declined draw offer. */
   readonly notice: string | null
 }) {
-  const yourTurn = opponent.kind === 'friend' || opponent.human === sideToMove
-  // Status messages speak to the player about their own king, so only on their turn.
-  const status = game.outcome || !yourTurn ? null : statusOf(analysis)
-  const turn = game.outcome
-    ? 'Game over'
-    : opponent.kind === 'friend'
-      ? `${sideName(sideToMove)} to move`
-      : yourTurn
-        ? 'Your move'
-        : 'The computer is thinking'
+  const { turn, status } = turnAndStatus(game, analysis, sideToMove, opponent)
   return (
     <section className="card status-card" aria-label="Game status">
       <p className="turn">
@@ -100,19 +137,77 @@ export function StatusPanel({
   )
 }
 
-/** Moves in Mean Chess Notation, two per row, numbered from the game's start. */
-export function MoveList({ game, notation }: { readonly game: GameRecord; readonly notation: readonly string[] }) {
-  const rows: { number: number; white: string | null; black: string | null }[] = []
+interface MoveCell {
+  readonly text: string
+  /** The number of moves played once this one is: the position it leads to. */
+  readonly ply: number
+}
+
+/**
+ * Moves in Mean Chess Notation, two per row, numbered from the game's start. With `onSelect`, each
+ * move is a button that shows the position after it, and `shown` marks the one on the board (D-59).
+ */
+export function MoveList({
+  game,
+  notation,
+  shown,
+  onSelect,
+}: {
+  readonly game: GameRecord
+  readonly notation: readonly string[]
+  readonly shown?: number
+  readonly onSelect?: (ply: number) => void
+}) {
+  const rows: { number: number; white: MoveCell | null; black: MoveCell | null }[] = []
+  const cell = (index: number): MoveCell | null => {
+    const text = notation[index]
+    return text === undefined ? null : { text, ply: index + 1 }
+  }
   let number = game.start.fullmoveNumber
   let index = 0
   if (game.start.sideToMove === 'black' && notation.length > 0) {
-    rows.push({ number, white: null, black: notation[0] ?? null })
+    rows.push({ number, white: null, black: cell(0) })
     number++
     index = 1
   }
   for (; index < notation.length; index += 2) {
-    rows.push({ number, white: notation[index] ?? null, black: notation[index + 1] ?? null })
+    rows.push({ number, white: cell(index), black: cell(index + 1) })
     number++
+  }
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    // Keep the move on the board in view as the game goes on, or as the player steps through it.
+    // Only the list scrolls (scrollIntoView would scroll the page too).
+    const box = list.current
+    const current = box?.querySelector<HTMLElement>('[aria-current="step"]')
+    if (!box || !current) return
+    const top = current.offsetTop
+    const bottom = top + current.offsetHeight
+    if (top < box.scrollTop) box.scrollTop = top
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
+  }, [shown, notation.length])
+  const move = (item: MoveCell | null, empty: string) => {
+    if (!item) return <span className="move-list__move">{empty}</span>
+    const current = item.ply === shown
+    if (!onSelect) {
+      return (
+        <span className={`move-list__move${current ? ' move-list__move--shown' : ''}`} aria-current={current ? 'step' : undefined}>
+          {item.text}
+        </span>
+      )
+    }
+    return (
+      <button
+        type="button"
+        className={`move-list__move move-list__move--button${current ? ' move-list__move--shown' : ''}`}
+        aria-current={current ? 'step' : undefined}
+        onClick={() => {
+          onSelect(item.ply)
+        }}
+      >
+        {item.text}
+      </button>
+    )
   }
   return (
     <section className="card moves-card" aria-label="Moves">
@@ -122,55 +217,16 @@ export function MoveList({ game, notation }: { readonly game: GameRecord; readon
       {rows.length === 0 ? (
         <p className="muted">No moves yet.</p>
       ) : (
-        <ol className="move-list">
+        <ol className="move-list" ref={list}>
           {rows.map((row) => (
             <li key={row.number}>
               <span className="move-list__number">{row.number}.</span>
-              <span className="move-list__move">{row.white ?? '…'}</span>
-              <span className="move-list__move">{row.black ?? ''}</span>
+              {move(row.white, '…')}
+              {move(row.black, '')}
             </li>
           ))}
         </ol>
       )}
-    </section>
-  )
-}
-
-/** Pieces taken by the enemy, and pieces eaten by their own king. */
-export function CapturedPieces({ game }: { readonly game: GameRecord }) {
-  const taken: Record<Color, Piece[]> = { white: [], black: [] }
-  const eaten: Record<Color, Piece[]> = { white: [], black: [] }
-  for (const move of game.moves) {
-    if (move.captured) taken[move.captured.color].push(move.captured)
-    if (move.sacrificed) eaten[move.sacrificed.color].push(move.sacrificed)
-  }
-  const tray = (pieces: readonly Piece[]) =>
-    pieces.length === 0 ? (
-      <span className="muted">none</span>
-    ) : (
-      pieces.map((piece) => <PieceImage key={piece.id} piece={piece} className="tray-piece" />)
-    )
-  return (
-    <section className="card captured-card" aria-label="Captured and sacrificed pieces">
-      <h2 className="card__title">Lost pieces</h2>
-      <dl className="trays">
-        <div>
-          <dt>White, taken</dt>
-          <dd>{tray(taken.white)}</dd>
-        </div>
-        <div>
-          <dt>White, eaten by own king</dt>
-          <dd>{tray(eaten.white)}</dd>
-        </div>
-        <div>
-          <dt>Black, taken</dt>
-          <dd>{tray(taken.black)}</dd>
-        </div>
-        <div>
-          <dt>Black, eaten by own king</dt>
-          <dd>{tray(eaten.black)}</dd>
-        </div>
-      </dl>
     </section>
   )
 }

@@ -220,6 +220,8 @@ async function launch(): Promise<void> {
 }
 
 const pathOf = () => page().evaluate<string>('location.pathname')
+const pressBack = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+const dialogOpen = () => page().evaluate<boolean>(`document.querySelector('[role="dialog"]') !== null`)
 
 /** Loads a page and waits until the new document (not the one being left) is ready. */
 async function navigate(url: string, path: string): Promise<string> {
@@ -348,6 +350,63 @@ await step('computer opponent (worker)', async () => {
   return `${detail}; Worker is ${worker}`
 })
 
+// The game screen (D-59): one screen, bars above and below the board, ‹ ›, the Options sheet, and
+// the back button asking before it resigns.
+await step('game screen: fits the phone, nothing scrolls', async () => {
+  const layout = await page().evaluate<{ scroll: number; height: number; board: number; width: number; toolbar: number; bars: number }>(`(() => {
+    const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+    return {
+      scroll: document.documentElement.scrollHeight,
+      height: innerHeight,
+      board: box('.board')?.width ?? 0,
+      width: innerWidth,
+      toolbar: box('.play__toolbar')?.bottom ?? 0,
+      bars: document.querySelectorAll('.player-bar').length,
+    }
+  })()`)
+  await shot('03a-game-screen')
+  if (layout.scroll > layout.height + 1) throw new Error(`the page scrolls: ${JSON.stringify(layout)}`)
+  if (layout.toolbar > layout.height + 1) throw new Error(`the toolbar is off the screen: ${JSON.stringify(layout)}`)
+  if (layout.bars !== 2 || layout.board < layout.width * 0.85) throw new Error(`layout: ${JSON.stringify(layout)}`)
+  return `board ${String(Math.round(layout.board))} of ${String(layout.width)} px wide; page ${String(layout.scroll)} of ${String(layout.height)} px high`
+})
+
+await step('game screen: ‹ shows the position before, › returns', async () => {
+  await click('button[aria-label="Previous move"]')
+  const line = await waitFor('the history line', () => page().evaluate<string | null>(`document.querySelector('.status-line--history')?.textContent ?? null`))
+  await sleep(400)
+  await shot('03b-looking-back')
+  await click('button[aria-label="Next move"]')
+  await waitFor('the game again', async () => ((await page().evaluate<boolean>(`!document.querySelector('.status-line--history')`)) ? true : null))
+  return line
+})
+
+await step('game screen: the Options sheet, closed by back', async () => {
+  await click('button.play__options')
+  await waitFor('the sheet', async () => ((await page().evaluate<boolean>(`document.querySelector('[role="dialog"]')?.getAttribute('aria-label') === 'Options'`)) ? true : null))
+  await sleep(500)
+  await shot('03c-options-sheet')
+  pressBack()
+  await waitFor('the sheet to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  const path = await pathOf()
+  if (path !== '/play/index.html') throw new Error(`left the page instead: ${path}`)
+  return 'opened, then closed by back'
+})
+
+await step('game screen: back during a game asks before resigning', async () => {
+  pressBack()
+  const title = await waitFor('the resign question', () => page().evaluate<string | null>(`document.querySelector('[role="dialog"] h2')?.textContent ?? null`), 10_000)
+  if (!title.includes('Resign')) throw new Error(`asked: ${title}`)
+  await sleep(400)
+  await shot('03d-back-asks-to-resign')
+  // Back again keeps playing: the question closes and the game goes on.
+  pressBack()
+  await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  const over = await page().evaluate<boolean>(`document.querySelectorAll('.end-badge').length > 0`)
+  if (over) throw new Error('the game ended')
+  return `"${title}", then back to the game`
+})
+
 for (const [label, path, name] of [
   ['Tutorial', '/tutorial/index.html', '04-tutorial'],
   ['Rules', '/rules/index.html', '05-rules'],
@@ -415,8 +474,6 @@ await step('offline: airplane mode', async () => {
 
 const WELCOME = ['/', '/index.html']
 const APPEARANCE_KEY = 'mean-chess:appearance:v1'
-const pressBack = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-const dialogOpen = () => page().evaluate<boolean>(`document.querySelector('[role="dialog"]') !== null`)
 
 /** Waits until the page shows one of these paths (history navigation may restore a page from cache). */
 function waitForPath(paths: readonly string[]): Promise<string> {
