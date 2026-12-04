@@ -236,6 +236,11 @@ export default config
   and ads), plus what the ads SDK merges in: `ACCESS_NETWORK_STATE` and
   **`com.google.android.gms.permission.AD_ID`** (needed for personalised ads on Android 13+, and
   declared in Play's Advertising ID form). Nothing else: no location, contacts, camera or storage.
+  **As built (B7):** the ads SDK also merges `ACCESS_ADSERVICES_AD_ID`, `_ATTRIBUTION` and `_TOPICS`
+  (Android's Privacy Sandbox), `WAKE_LOCK` and `FOREGROUND_SERVICE`; the haptics plugin adds
+  `VIBRATE`. All are normal permissions, with no prompt. Android 17's App info lists "Nearby
+  devices" although the app declares no such permission: check why before the Data safety form
+  (milestone C).
 - **iOS:** deployment target 15.0. Devices: iPhone and iPad (M10). Phones portrait, plus portrait
   upside-down off; iPad all four orientations (Apple's rule for iPad multitasking). Info.plist:
   `ITSAppUsesNonExemptEncryption = false` (HTTPS only, so export-compliance exempt);

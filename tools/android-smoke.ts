@@ -584,10 +584,12 @@ if (last) {
   problems.push(...last.problems)
   last.close()
 }
-// Debug builds log every failed plugin call. Two are conditions the app handles by showing no ad:
-// Google having no ad to give ("No fill"), and Google's consent server not answering the emulator
-// ("Error making request."). The banner step proves consent and ads work when Google answers.
-const EXPECTED = ['No fill', 'Error making request.']
+// Debug builds log every failed plugin call. These are conditions the app handles by showing no ad:
+// Google having no ad to give ("No fill"); Google's consent server not answering the emulator
+// ("Error making request."); and a banner asked for as the app closes ("Activity unavailable": the
+// last step leaves the app from the welcome page just after it loads). The banner step proves
+// consent and ads work when Google answers.
+const EXPECTED = ['No fill', 'Error making request.', 'Activity unavailable']
 const expected = problems.filter((p) => EXPECTED.some((e) => p.includes(e)))
 const unexpected = problems.filter((p) => !expected.includes(p))
 results.push({
