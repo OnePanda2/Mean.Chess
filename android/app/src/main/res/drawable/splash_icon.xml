@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Made by tools/make-app-icon.ts from tools/appIcon.ts (D-58). Edit those, not this file. -->
+<!-- Made by tools/make-app-icon.ts from tools/appIcon.ts (D-58, D-62). Edit those, not this file. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@drawable/ic_launcher_background" />
     <item android:drawable="@drawable/ic_launcher_foreground" />

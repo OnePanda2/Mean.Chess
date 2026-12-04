@@ -10,8 +10,10 @@ import {
   MONOCHROME,
   SAFE_RADIUS,
   SPLASH_ICON,
+  STORE_FOREGROUND,
   vectorDrawable,
   type Group,
+  type Layer,
 } from '../../tools/appIcon.ts'
 
 // Vitest runs from the repository root. (jsdom's own URL class isn't one node:fs accepts.)
@@ -36,7 +38,25 @@ function corners(d: string): [number, number][] {
   return points
 }
 
-describe('the app icon (D-58: the Warlord)', () => {
+/** How far the kings in a layer reach from the middle, outline included. */
+function reach(layer: Layer): number {
+  const kings = layer.filter((item): item is Group => 'shapes' in item && item.scale !== 1)
+  expect(kings.length).toBeGreaterThan(0)
+  const centre = CANVAS / 2
+  return Math.max(
+    ...kings.flatMap((king) =>
+      king.shapes.flatMap((shape) =>
+        corners(shape.d).map(([x, y]) => {
+          const px = king.at[0] + king.scale * (x - king.origin[0])
+          const py = king.at[1] + king.scale * (y - king.origin[1])
+          return Math.hypot(px - centre, py - centre) + (king.scale * (shape.strokeWidth ?? 0)) / 2
+        }),
+      ),
+    ),
+  )
+}
+
+describe('the app icon (D-62: the Kill Shot on phones, D-58: the Warlord on the store)', () => {
   it('in the Android project is the one tools/appIcon.ts describes (else run node tools/make-app-icon.ts)', () => {
     expect(res('drawable/ic_launcher_background.xml')).toBe(vectorDrawable(BACKGROUND))
     expect(res('drawable/ic_launcher_foreground.xml')).toBe(vectorDrawable(FOREGROUND))
@@ -52,21 +72,25 @@ describe('the app icon (D-58: the Warlord)', () => {
     for (const d of Object.values(KING)) expect(piece).toContain(`d="${d}"`)
   })
 
-  it('keeps the whole king, outline included, inside the safe zone no launcher shape cuts', () => {
-    const king = FOREGROUND.find((item): item is Group => 'shapes' in item)
-    expect(king).toBeDefined()
-    if (king === undefined) return
-    const centre = CANVAS / 2
-    const furthest = Math.max(
-      ...king.shapes.flatMap((shape) =>
-        corners(shape.d).map(([x, y]) => {
-          const px = king.at[0] + king.scale * (x - king.origin[0])
-          const py = king.at[1] + king.scale * (y - king.origin[1])
-          return Math.hypot(px - centre, py - centre) + (king.scale * (shape.strokeWidth ?? 0)) / 2
-        }),
-      ),
+  it('keeps both halves of the cut king, outline included, inside the safe zone no launcher shape cuts', () => {
+    const halves = FOREGROUND.filter((item): item is Group => 'shapes' in item && item.clip !== undefined)
+    expect(halves).toHaveLength(2)
+    expect(reach(FOREGROUND)).toBeLessThanOrEqual(SAFE_RADIUS)
+    expect(reach(MONOCHROME)).toBeLessThanOrEqual(SAFE_RADIUS)
+  })
+
+  it('bleeds: a red blade across the king and red running from the cut', () => {
+    const red = FOREGROUND.flatMap((item) => ('shapes' in item ? item.shapes : [item])).filter(
+      (s) => s.fill === '#D7263F',
     )
-    expect(furthest).toBeLessThanOrEqual(SAFE_RADIUS)
+    // The visor in each half, the drips and the blade.
+    expect(red.length).toBeGreaterThanOrEqual(4)
+    expect(res('drawable/ic_launcher_foreground.xml')).toContain('<clip-path')
+  })
+
+  it('keeps the whole Warlord for the Play Store listing', () => {
+    expect(reach(STORE_FOREGROUND)).toBeLessThanOrEqual(SAFE_RADIUS)
+    expect(STORE_FOREGROUND.some((item) => 'shapes' in item && item.clip !== undefined)).toBe(false)
   })
 
   it('splash screen: the icon on the Mean background, not Android’s default robot', () => {

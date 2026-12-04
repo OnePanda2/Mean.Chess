@@ -486,7 +486,8 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   emulator smoke test on Android 16 (WebView 133: dark bars, page between them) and Android 17
   (WebView 145: the page behind the bars, icons per theme). Vibration got its own switch (D-56);
   ads and the rate prompt as built are D-57. The founder picked icon B, the Warlord; the final icon
-  and the splash screen are built (B4, D-58). The founder approved the sounds; vibration is untested
+  and the splash screen are built (B4, D-58). Later the same day they moved phones to icon C, the
+  Kill Shot (the Warlord cut in two, bleeding), keeping B for the Play Store listing only (D-62). The founder approved the sounds; vibration is untested
   by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
   screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
   sheet, one fixed screen, and back during a game asking to resign. Built as D-59. Their feedback on
