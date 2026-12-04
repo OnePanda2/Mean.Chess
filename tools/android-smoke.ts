@@ -24,8 +24,17 @@ mkdirSync(out, { recursive: true })
 
 const adb = (...args: string[]): string => execFileSync(ADB, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-/** Whether the device has a network again (the emulator doesn't answer pings, so ask Android). */
-const networkUp = (): boolean => /Active default network: \d+/.test(adb('shell', 'dumpsys', 'connectivity'))
+/**
+ * Whether the device reaches the internet again (the emulator doesn't answer pings, so ask Android).
+ * A network appears seconds before Android has checked that it works ("validated").
+ */
+const networkUp = (): boolean => {
+  const state = adb('shell', 'dumpsys', 'connectivity')
+  const id = /Active default network: (\d+)/.exec(state)?.[1]
+  if (id === undefined) return false
+  // That network's own entry, not the history of earlier ones further down.
+  return state.split('\n').some((line) => line.includes(`network{${id}}`) && /Capabilities: [^\]]*\bVALIDATED\b/.test(line))
+}
 
 async function waitFor<T>(what: string, probe: () => Promise<T | null> | T | null, timeoutMs = 45_000): Promise<T> {
   const deadline = Date.now() + timeoutMs
@@ -291,7 +300,8 @@ await step('install', () => {
 await step('the app icon (App info) and the splash screen', async () => {
   // Android's own App info page shows the launcher icon, the same on every phone (launchers differ).
   adb('shell', 'am', 'start', '-a', 'android.settings.APPLICATION_DETAILS_SETTINGS', '-d', `package:${PACKAGE}`)
-  await sleep(3_000)
+  // Settings starts slowly the first time on an emulator.
+  await sleep(10_000)
   await shot('00-app-info')
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
   await sleep(1_500)
@@ -574,8 +584,11 @@ if (last) {
   problems.push(...last.problems)
   last.close()
 }
-// Debug builds log every failed plugin call. Google having no ad to show is normal, and handled.
-const expected = problems.filter((p) => p.includes('No fill'))
+// Debug builds log every failed plugin call. Two are conditions the app handles by showing no ad:
+// Google having no ad to give ("No fill"), and Google's consent server not answering the emulator
+// ("Error making request."). The banner step proves consent and ads work when Google answers.
+const EXPECTED = ['No fill', 'Error making request.']
+const expected = problems.filter((p) => EXPECTED.some((e) => p.includes(e)))
 const unexpected = problems.filter((p) => !expected.includes(p))
 results.push({
   step: 'no console errors',
