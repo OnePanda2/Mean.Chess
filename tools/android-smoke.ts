@@ -374,7 +374,8 @@ await step('game screen: fits the phone, nothing scrolls', async () => {
 await step('game screen: ‹ shows the position before, › returns', async () => {
   await click('button[aria-label="Previous move"]')
   const line = await waitFor('the history line', () => page().evaluate<string | null>(`document.querySelector('.status-line--history')?.textContent ?? null`))
-  await sleep(400)
+  // The CI emulator draws slowly (software graphics): give the screen time to catch up.
+  await sleep(1_500)
   await shot('03b-looking-back')
   await click('button[aria-label="Next move"]')
   await waitFor('the game again', async () => ((await page().evaluate<boolean>(`!document.querySelector('.status-line--history')`)) ? true : null))
@@ -384,13 +385,23 @@ await step('game screen: ‹ shows the position before, › returns', async () =
 await step('game screen: the Options sheet, closed by back', async () => {
   await click('button.play__options')
   await waitFor('the sheet', async () => ((await page().evaluate<boolean>(`document.querySelector('[role="dialog"]')?.getAttribute('aria-label') === 'Options'`)) ? true : null))
-  await sleep(500)
+  await sleep(2_000)
+  // On screen, fully drawn, and holding the buttons and the moves.
+  const sheet = await page().evaluate<{ top: number; height: number; screen: number; opacity: string; transform: string; buttons: number }>(`(() => {
+    const sheet = document.querySelector('[role="dialog"]')
+    const box = sheet.getBoundingClientRect()
+    const style = getComputedStyle(sheet)
+    return { top: box.top, height: box.height, screen: innerHeight, opacity: style.opacity, transform: style.transform, buttons: sheet.querySelectorAll('.controls button').length }
+  })()`)
   await shot('03c-options-sheet')
+  if (sheet.opacity !== '1' || sheet.top < 0 || sheet.top > sheet.screen - 200 || sheet.buttons !== 7) {
+    throw new Error(`the sheet is not on screen: ${JSON.stringify(sheet)}`)
+  }
   pressBack()
   await waitFor('the sheet to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   const path = await pathOf()
   if (path !== '/play/index.html') throw new Error(`left the page instead: ${path}`)
-  return 'opened, then closed by back'
+  return `opened (top ${String(Math.round(sheet.top))} of ${String(sheet.screen)} px, ${String(Math.round(sheet.height))} px high), then closed by back`
 })
 
 await step('game screen: back during a game asks before resigning', async () => {
