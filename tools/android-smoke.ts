@@ -111,8 +111,8 @@ class Cdp {
 
   private note(method: string | undefined, params: Record<string, unknown>): void {
     if (method === 'Runtime.consoleAPICalled' && (params.type === 'error' || params.type === 'assert')) {
-      const args = (params.args as { value?: unknown; description?: string }[] | undefined) ?? []
-      const text = args.map((a) => (a.description ?? JSON.stringify(a.value)) || '').join(' ')
+      const args = (params.args as ConsoleArg[] | undefined) ?? []
+      const text = args.map(describeArg).join(' ')
       this.problems.push(`console.${params.type}: ${text}`)
     } else if (method === 'Runtime.exceptionThrown') {
       const details = params.exceptionDetails as { text: string; exception?: { description?: string } }
@@ -122,6 +122,22 @@ class Cdp {
       if (entry.level === 'error') this.problems.push(`log: ${entry.text} ${entry.url ?? ''}`.trim())
     }
   }
+}
+
+interface ConsoleArg {
+  readonly value?: unknown
+  readonly description?: string
+  readonly preview?: { readonly properties?: readonly { readonly name: string; readonly value?: string }[] }
+}
+
+/** A console argument as text; objects (such as Capacitor's plugin errors) by their properties. */
+function describeArg(arg: ConsoleArg): string {
+  const properties = arg.preview?.properties
+  if (properties !== undefined && properties.length > 0) {
+    return `{ ${properties.map((p) => `${p.name}: ${p.value ?? ''}`).join(', ')} }`
+  }
+  if (arg.description !== undefined) return arg.description
+  return arg.value === undefined ? 'undefined' : JSON.stringify(arg.value)
 }
 
 const results: { step: string; ok: boolean; detail: string }[] = []
@@ -441,9 +457,18 @@ await step('external links open outside the app', async () => {
   return inFront ? 'the app kept its page (no browser in this emulator)' : 'opened in another app; the app kept its page'
 })
 
-/** The class of the window in front, e.g. com.siddheshthapa.meanchess/...MainActivity or an ad's. */
-function focusedWindow(): string {
-  return /mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window'))?.[0] ?? ''
+/** The activity on top: the app's, or Google's ad activity while a full-screen ad shows. */
+function resumedActivity(): string {
+  return /(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*/.exec(adb('shell', 'dumpsys', 'activity', 'activities'))?.[0] ?? ''
+}
+
+/** Recent log lines from the Google Mobile Ads SDK and the plugin, for a failure's details. */
+function adLog(): string {
+  return adb('logcat', '-d', '-t', '4000')
+    .split('\n')
+    .filter((line) => /\bAds\b|AdMob|Interstitial|UserMessagingPlatform/i.test(line))
+    .slice(-25)
+    .join('\n')
 }
 
 const bannerSpace = () =>
@@ -483,12 +508,13 @@ await step('ads: a full-screen ad only when the next game starts', async () => {
   // The ad loads now, behind the result box, and must not cover it.
   await sleep(4_000)
   await shot('17-result-no-ad')
-  if (!focusedWindow().includes('MainActivity')) throw new Error(`something covered the result: ${focusedWindow()}`)
+  if (resumedActivity().includes('AdActivity')) throw new Error(`an ad covered the result: ${resumedActivity()}`)
   await click('[role="dialog"] button', 'Play again')
-  const ad = await waitFor('the full-screen ad', () => {
-    const focus = focusedWindow()
-    return focus.includes('MainActivity') ? null : focus
-  }, 20_000)
+  const ad = await waitFor('the full-screen ad', () => (resumedActivity().includes('AdActivity') ? resumedActivity() : null), 15_000).catch(
+    (error: unknown) => {
+      throw new Error(`${String(error)}\n${adLog()}`, { cause: error })
+    },
+  )
   await sleep(2_000)
   await shot('18-interstitial')
   const counter = await page().evaluate<string>(`localStorage.getItem('mean-chess:ads:v1') ?? ''`)
@@ -496,7 +522,7 @@ await step('ads: a full-screen ad only when the next game starts', async () => {
   adb('shell', 'am', 'force-stop', PACKAGE)
   await sleep(1_000)
   await launch()
-  return `${ad.replace(/^mCurrentFocus=/, '')}; counter ${counter}`
+  return `${ad}; counter ${counter}`
 })
 
 await step('back button: back a page, then out of the app from the welcome page', async () => {
@@ -525,6 +551,11 @@ if (last) {
 results.push({ step: 'no console errors', ok: problems.length === 0, detail: problems.join(' | ') })
 console.log(problems.length === 0 ? 'ok   no console errors' : `FAIL console errors:\n  ${problems.join('\n  ')}`)
 writeFileSync(join(out, 'report.json'), `${JSON.stringify(results, null, 2)}\n`)
+try {
+  writeFileSync(join(out, 'logcat.txt'), adb('logcat', '-d', '-t', '20000'))
+} catch {
+  // The device log only helps with debugging.
+}
 const failed = results.filter((r) => !r.ok).length
 console.log(failed === 0 ? '\nAll smoke checks passed.' : `\n${String(failed)} smoke check(s) failed.`)
 process.exit(failed === 0 ? 0 : 1)

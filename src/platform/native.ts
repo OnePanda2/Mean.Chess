@@ -75,6 +75,29 @@ function bannerSpace(height: number): void {
 
 let listening: Promise<unknown> | null = null
 
+/**
+ * Whether a banner exists in the app (shown or hidden). It outlives the page that showed it, so it is
+ * kept in session storage; hiding or removing a banner that doesn't exist would be an error.
+ */
+const BANNER_KEY = 'mean-chess:banner:v1'
+
+function bannerExists(): boolean {
+  try {
+    return window.sessionStorage.getItem(BANNER_KEY) !== null
+  } catch {
+    return true
+  }
+}
+
+function setBannerExists(exists: boolean): void {
+  try {
+    if (exists) window.sessionStorage.setItem(BANNER_KEY, '1')
+    else window.sessionStorage.removeItem(BANNER_KEY)
+  } catch {
+    // Without session storage the next page may try to remove a banner twice: harmless.
+  }
+}
+
 export async function showBanner(units: AdUnits): Promise<void> {
   if (!(await ready(units))) return
   listening ??= AdMob.addListener(BannerAdPluginEvents.SizeChanged, (size) => {
@@ -88,15 +111,18 @@ export async function showBanner(units: AdUnits): Promise<void> {
     margin: 0,
     isTesting: units.testing,
   })
+  setBannerExists(true)
 }
 
 export async function hideBanner(): Promise<void> {
   bannerSpace(0)
-  await AdMob.hideBanner()
+  if (bannerExists()) await AdMob.hideBanner()
 }
 
 export async function removeBanner(): Promise<void> {
   bannerSpace(0)
+  if (!bannerExists()) return
+  setBannerExists(false)
   await AdMob.removeBanner()
 }
 
@@ -113,9 +139,13 @@ export function prepareInterstitial(units: AdUnits): Promise<boolean> {
   return interstitial
 }
 
-/** Shows a full-screen ad. True if it was shown; false offline, without consent or with no ad. */
+/** How long the new game waits for an ad that is still loading. Later, it would interrupt the game. */
+const READY_WITHIN_MS = 1_500
+
+/** Shows a full-screen ad. True if it was shown; false offline, without consent or with no ad ready. */
 export async function showInterstitial(units: AdUnits): Promise<boolean> {
-  const loaded = await prepareInterstitial(units)
+  const tooLate = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), READY_WITHIN_MS))
+  const loaded = await Promise.race([prepareInterstitial(units), tooLate])
   interstitial = null
   if (!loaded) return false
   await AdMob.showInterstitial()

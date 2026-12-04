@@ -474,6 +474,12 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
 - **B9 Usage counters (§5.14):** once Phase 2's events endpoint exists (Phase 2 task A9 or equivalent).
 - *Done when:* the founder has tried the debug APK and approves the feel, the sounds and the ad
   placements (test ads). iOS simulator screenshots from CI look right.
+- **Progress (4 December 2026, branch `milestone-b`):** B1, B2, B6, B7 and B8 are built and pass the
+  emulator smoke test on Android 16 (WebView 133: dark bars, page between them) and Android 17
+  (WebView 145: the page behind the bars, icons per theme). Vibration got its own switch (D-56);
+  ads and the rate prompt as built are D-57. Waiting for the founder: the sound demo, the icon pick
+  (B4) and the feel of the debug APK. Still to do: B4 final icon and splash, B5 `/support/` and the
+  privacy page's app section, B9 usage counters.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 
