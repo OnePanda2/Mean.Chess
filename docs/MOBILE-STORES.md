@@ -125,7 +125,7 @@ stores forbid it.
 > • A 16-lesson interactive tutorial that starts from the basics
 > • Play the computer at four levels (Nice, Mean, Ruthless, or Auto, which adapts to you)
 > • Play a friend on the same phone or tablet, or online
-> • Four themes: Mean, Sugar, Arcade and Picnic
+> • Nine themes: Mean, Sugar, Arcade, Picnic, and Toybox for children in five colours
 > • Scenario Lab: load any position or saved game
 > • Original piece artwork, smooth animations, and a dramatic ending for every game
 > • Play a friend online with an invite link, no account needed
@@ -162,7 +162,7 @@ nothing the app doesn't do.**
 
 | Asset | Spec | Plan |
 |---|---|---|
-| App icon | 512×512 PNG, 32-bit with alpha, max 1 MB | From the M16 icon |
+| App icon | 512×512 PNG, 32-bit with alpha, max 1 MB | `store/play-icon-512.png`: the Warlord with devil horns and laser eyes (D-64), made by `node tools/make-app-icon.ts` |
 | Feature graphic | 1024×500, JPEG or 24-bit PNG (no alpha) | The press-kit card, re-laid out at 1024×500 |
 | Phone screenshots | 2–8; JPEG or 24-bit PNG; each side 320–3840 px; long side at most 2× the short; max 8 MB | **7 at 1080×1920** (portrait 9:16) |
 | 7-inch and 10-inch tablet screenshots | Same rules; needed to be featured as tablet-ready | 4 each: 1200×1920 portrait, 2560×1600 landscape (M10) |

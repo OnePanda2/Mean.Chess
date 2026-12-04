@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
@@ -9,11 +11,38 @@ import { PIXEL_SPRITES, spriteRuns } from '../../src/components/pieces/pixelSpri
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
 
 describe('themes', () => {
-  it('has four themes, each with a known piece style', () => {
-    expect(THEMES.map((theme) => theme.id)).toEqual(['mean', 'sugar', 'arcade', 'picnic'])
+  it('has nine themes, each with a known piece style: the first four and Toybox in five colours (D-63)', () => {
+    expect(THEMES.map((theme) => theme.id)).toEqual([
+      'mean',
+      'sugar',
+      'arcade',
+      'picnic',
+      'toybox',
+      'toybox-sky',
+      'toybox-mint',
+      'toybox-mango',
+      'toybox-lavender',
+    ])
     expect(isThemeId('sugar')).toBe(true)
+    expect(isThemeId('toybox-mango')).toBe(true)
     expect(isThemeId('neon')).toBe(false)
     expect(themeById('arcade').pieceStyle).toBe('pixel')
+  })
+
+  it('every page knows every theme before its first paint', () => {
+    const ids = `[${THEMES.map((theme) => `'${theme.id}'`).join(', ')}]`
+    const pages = [
+      'index.html',
+      'tutorial/index.html',
+      'rules/index.html',
+      'privacy/index.html',
+      'play/index.html',
+      'online/index.html',
+    ]
+    // Vitest runs from the repository root.
+    for (const page of pages) {
+      expect(readFileSync(join(process.cwd(), page), 'utf8'), page).toContain(`if (${ids}.indexOf(saved) >= 0)`)
+    }
   })
 
   it('ignores a stored theme it does not know', () => {

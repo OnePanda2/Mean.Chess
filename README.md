@@ -46,8 +46,9 @@ The full specification is [docs/RULES.md](docs/RULES.md), and the site has an il
   board (and points newcomers to free guides for regular chess first), or straight to a game.
 - Scenario Lab: curated positions for every rule, plus importing and sharing positions (MeanFEN) and
   whole games.
-- Original piece artwork in four themes: **Mean**, **Sugar** (pink), **Arcade** (8-bit, pixel
-  pieces) and **Picnic** (gingham), led by a ruthless Warlord king.
+- Original piece artwork in nine themes: **Mean**, **Sugar** (pink), **Arcade** (8-bit, pixel
+  pieces), **Picnic** (gingham) and **Toybox** (chunky and rounded, for children) in five board
+  colours, led by a ruthless Warlord king.
 - Animated moves, captures, Royal Capture and Royal Cannibalism. A Royal Slaughter slices the
   sacrificed piece in half before the king strikes. When a game ends, the final move plays out, badges
   land on the kings (crown, skull, flag or ½), and only then does the result appear. Animation can be

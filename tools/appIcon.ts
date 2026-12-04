@@ -1,9 +1,9 @@
 /**
  * The app icons. On phones (the launcher and the splash screen), icon C, "the Kill Shot" (D-62): the
- * game's own Warlord king cut in two by a red blade, bleeding, on pale bone. On the Play Store listing,
- * icon B, "the Warlord" (D-58): the same king whole, on the Mean board. One description, two outputs:
- * Android vector drawables, crisp at every size, and SVG, which tools/make-app-icon.ts renders into the
- * few PNGs that need pixels (Android 7 launchers and the store).
+ * game's own Warlord king cut in two by a red blade, bleeding, on pale bone. On the Play Store listing
+ * (D-64): the same king whole, on the same bone, with devil horns and laser eyes edited on. One
+ * description, two outputs: Android vector drawables, crisp at every size, and SVG, which
+ * tools/make-app-icon.ts renders into the few PNGs that need pixels (Android 7 launchers and the store).
  *
  * Everything is drawn on Android's adaptive-icon canvas, 108 units square. Launchers show the middle
  * 72 units, cut to their own shape, and the safe zone (a circle 66 units across) is never cut.
@@ -45,8 +45,6 @@ export const CANVAS = 108
 export const VISIBLE = 72
 export const SAFE_RADIUS = 33
 
-const BOARD_LIGHT = '#D6CEBF'
-const BOARD_DARK = '#6E6457'
 const KING_FILL = '#16161B'
 const KING_EDGE = '#0B0B0D'
 const VISOR = '#D7263F'
@@ -67,9 +65,6 @@ const VISOR_EDGE_WIDTH = 1.5
 
 const isGroup = (item: Shape | Group): item is Group => 'shapes' in item
 const num = (n: number) => String(Number(n.toFixed(4)))
-
-/** The king standing a little above the middle, so the board shows under it. */
-const placeKing = (shapes: readonly Shape[]): Group => ({ at: [54, 53], scale: 0.62, origin: [50, 41], shapes })
 
 const body = (d: string): Shape => ({ d, fill: KING_FILL, stroke: KING_EDGE, strokeWidth: KING_EDGE_WIDTH })
 const plain = (d: string): Shape => ({ d, fill: WHITE, stroke: WHITE, strokeWidth: KING_EDGE_WIDTH })
@@ -171,22 +166,37 @@ export const MONOCHROME: Layer = [
   halfKing(WARLORD_PLAIN, UPPER_HALF, UPPER_CUT),
 ]
 
-// --- B, "the Warlord": the Play Store listing (D-58) --------------------------------------------
+// --- The Play Store listing (D-64): the Warlord as he is, devil horns and laser eyes edited on ----
 
-/** The Mean board: light squares, with the dark ones in a checker that runs off every edge. */
-export const STORE_BACKGROUND: Layer = [
-  { d: 'M0 0 H108 V108 H0 Z', fill: BOARD_LIGHT },
-  {
-    d: 'M18 18 H42 V42 H18 Z M66 18 H90 V42 H66 Z M42 42 H66 V66 H42 Z M18 66 H42 V90 H18 Z M66 66 H90 V90 H66 Z M0 42 H18 V66 H0 Z M90 42 H108 V66 H90 Z M42 0 H66 V18 H42 Z M42 90 H66 V108 H42 Z',
-    fill: BOARD_DARK,
-  },
+/*
+ * The founder's brief: our king unchanged, with evil horns and eyes that look edited on, "almost like
+ * memes", the horns red at the tip and shading to black toward the head. Only the store's PNG is made
+ * from this, so it may use what Android's vector drawables can't: linear gradients and blurred glows
+ * (see storeIconSvg below). Everything here is on the king's 100-unit canvas.
+ */
+
+/** Where the king stands: a little smaller and lower than on the phone icon, to make room for horns. */
+export const STORE_KING = { at: [54, 55], scale: 0.58, origin: [50, 41] } as const
+
+/** The left horn, its tip and root (for the red-to-black shading) and a line of shine. */
+export const DEVIL_HORN = {
+  d: 'M21 35 C9 28 5.5 13 14 0 C15 10 22 18.5 34 23.5 C30 28 25.5 31.5 21 35 Z',
+  tip: [14, 0],
+  root: [27.5, 29],
+  shine: 'M15.6 5.5 C17 12 22 17.5 29.5 21.5',
+} as const
+
+const HORN_SHADING: readonly (readonly [number, string])[] = [
+  [0, '#FF4A60'],
+  [0.28, '#E0203D'],
+  [0.68, '#4A0A14'],
+  [1, KING_FILL],
 ]
 
-/** The whole king and his shadow, standing on the board. */
-export const STORE_FOREGROUND: Layer = [
-  { d: 'M30 80 A24 3.5 0 1 0 78 80 A24 3.5 0 1 0 30 80 Z', fill: '#000000', fillAlpha: 0.28 },
-  placeKing(WARLORD),
-]
+/** The left laser eye, on the visor: a white-hot core in a red glow, with a flare across the face. */
+export const LASER_EYE = { x: 39.5, y: 45.4, flare: 27 } as const
+
+const STORE_SHADOW: Shape = { d: 'M31 80 A23 3.4 0 1 0 77 80 A23 3.4 0 1 0 31 80 Z', fill: '#000000', fillAlpha: 0.2 }
 
 // --- Android vector drawables -------------------------------------------------------------------
 
@@ -353,6 +363,67 @@ export function iconSvg(options: { size: number; layers: readonly Layer[]; view?
     `<svg xmlns="http://www.w3.org/2000/svg" width="${String(size)}" height="${String(size)}" viewBox="${num(start)} ${num(start)} ${num(span)} ${num(span)}">`,
     `<defs><clipPath id="cut">${clip}</clipPath>${defs.items.join('')}</defs>`,
     `<g clip-path="url(#cut)">${drawn}</g>`,
+    '</svg>',
+  ].join('')
+}
+
+/**
+ * What the store icon adds to the king, for the left side, in the order it is drawn: the horn, the
+ * eye's red glow, then its white-hot spark. Each is mirrored for the right side before the next, so
+ * neither eye's glow covers the other's spark.
+ */
+function evilLayers(): string[] {
+  const { d, shine } = DEVIL_HORN
+  const { x, y, flare } = LASER_EYE
+  const point = (px: number, py: number) => `${num(px)} ${num(py)}`
+  return [
+    [
+      `<path d="${d}" fill="url(#store-horn)" stroke="${KING_EDGE}" stroke-width="1.4" stroke-linejoin="round"/>`,
+      `<path d="${shine}" fill="none" stroke="${WHITE}" stroke-opacity="0.5" stroke-width="1.3" stroke-linecap="round"/>`,
+    ],
+    [
+      `<circle cx="${num(x)}" cy="${num(y)}" r="9" fill="#FF1E3C" filter="url(#store-glow)"/>`,
+      `<path d="M${point(x - flare - 3, y)} L${point(x, y - 3.2)} L${point(x + flare + 3, y)} L${point(x, y + 3.2)} Z" fill="#FF1E3C" fill-opacity="0.85" filter="url(#store-haze)"/>`,
+    ],
+    [
+      `<path d="M${point(x - flare, y)} L${point(x, y - 1.2)} L${point(x + flare, y)} L${point(x, y + 1.2)} Z" fill="${WHITE}"/>`,
+      `<path d="M${point(x, y - 11)} L${point(x + 1, y)} L${point(x, y + 11)} L${point(x - 1, y)} Z" fill="${WHITE}" fill-opacity="0.9"/>`,
+      `<circle cx="${num(x)}" cy="${num(y)}" r="4.6" fill="#FF6B7D"/>`,
+      `<circle cx="${num(x)}" cy="${num(y)}" r="2.7" fill="${WHITE}"/>`,
+    ],
+  ].map((layer) => layer.join(''))
+}
+
+/**
+ * The Play Store icon (D-64), `size` pixels square: the 72 units a launcher shows, as a full square
+ * (the store rounds the corners itself). The king is drawn exactly as on the board; the horns and
+ * eyes are drawn for one side and mirrored.
+ */
+export function storeIconSvg(size: number): string {
+  const defs: SvgDefs = { items: [] }
+  const ground = [...BACKGROUND, STORE_SHADOW].map((item) => svgItem(item, defs)).join('')
+  const king = WARLORD.map((shape) => svgShape(shape, defs)).join('')
+  const [tipX, tipY] = DEVIL_HORN.tip
+  const [rootX, rootY] = DEVIL_HORN.root
+  const shading = HORN_SHADING.map(([offset, color]) => `<stop offset="${num(offset)}" stop-color="${color}"/>`).join('')
+  const { at, scale, origin } = STORE_KING
+  const start = (CANVAS - VISIBLE) / 2
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${String(size)}" height="${String(size)}" viewBox="${num(start)} ${num(start)} ${num(VISIBLE)} ${num(VISIBLE)}">`,
+    '<defs>',
+    ...defs.items,
+    `<linearGradient id="store-horn" gradientUnits="userSpaceOnUse" x1="${num(tipX)}" y1="${num(tipY)}" x2="${num(rootX)}" y2="${num(rootY)}">${shading}</linearGradient>`,
+    '<filter id="store-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>',
+    '<filter id="store-haze" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="1"/></filter>',
+    '</defs>',
+    ground,
+    `<g transform="translate(${num(at[0])} ${num(at[1])}) scale(${num(scale)}) translate(${num(-origin[0])} ${num(-origin[1])})">`,
+    king,
+    ...evilLayers().map(
+      (layer, i) =>
+        `<g id="store-evil-${String(i)}">${layer}</g><use href="#store-evil-${String(i)}" transform="translate(100 0) scale(-1 1)"/>`,
+    ),
+    '</g>',
     '</svg>',
   ].join('')
 }

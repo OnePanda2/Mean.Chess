@@ -201,7 +201,7 @@ read it:
 | "Share game" / "Copy position" in Scenario Lab | Clipboard, as now | `@capacitor/share`: the system share sheet (copy remains) |
 | Haptics | None | `@capacitor/haptics`: light tap on every move; medium on captures and sacrifices; heavy on Royal Capture, Royal Slaughter and checkmate. Its own switch, "Vibrate on moves" (D-56). |
 | Saved data (`mean-chess:*:v1` keys) | `localStorage` | Kept in `localStorage`, which persists in Capacitor apps. Spike A0 confirms it survives app updates. If it doesn't, `@capacitor/preferences` mirrors the six keys (this needs the UserDefaults entry in the privacy manifest). |
-| Status bar | `theme-color` meta tag | Capacitor SystemBars: light or dark icons per theme (Mean and Arcade dark; Sugar and Picnic light) |
+| Status bar | `theme-color` meta tag | Capacitor SystemBars: light or dark icons per theme (Mean, Arcade and the Toybox themes dark; Sugar and Picnic light) |
 | Back button (Android) | Browser back | `@capacitor/app` `backButton`: close an open dialog; otherwise go back a page; on the welcome page, exit |
 | Ads | None (the website stays ad-free) | AdMob banner and interstitial through `src/platform/ads.ts` (§5.11) |
 | Usage counters (M19) | The Phase 2 beacons (P2-34) | The same beacons, tagged `app-android` or `app-ios` |
@@ -487,7 +487,9 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   (WebView 145: the page behind the bars, icons per theme). Vibration got its own switch (D-56);
   ads and the rate prompt as built are D-57. The founder picked icon B, the Warlord; the final icon
   and the splash screen are built (B4, D-58). Later the same day they moved phones to icon C, the
-  Kill Shot (the Warlord cut in two, bleeding), keeping B for the Play Store listing only (D-62). The founder approved the sounds; vibration is untested
+  Kill Shot (the Warlord cut in two, bleeding), keeping B for the Play Store listing only (D-62);
+  then the store icon became the same Warlord with devil horns and laser eyes, on plain bone (D-64).
+  They also asked for a theme for children: Toybox, in five board colours (D-63). The founder approved the sounds; vibration is untested
   by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
   screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
   sheet, one fixed screen, and back during a game asking to resign. Built as D-59. Their feedback on

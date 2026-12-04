@@ -14,7 +14,7 @@ licence metadata.
 | Cormorant Garamond | Christian Thalmann | Mean theme |
 | Pacifico | Vernon Adams | Sugar theme |
 | Press Start 2P | CodeMan38 | Arcade theme |
-| Fredoka | Milena Brandão, Hafontia | Picnic theme |
+| Fredoka | Milena Brandão, Hafontia | Picnic and Toybox themes |
 
 ## Libraries shipped with the site
 

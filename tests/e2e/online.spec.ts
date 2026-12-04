@@ -174,7 +174,17 @@ test('phones: invite, join and the game fit at 375 px in every theme', async ({ 
   const alice = await player(browser, phone)
   const bob = await player(browser, phone)
   const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-  const themes = ['mean', 'sugar', 'arcade', 'picnic'] as const
+  const themes = [
+    'mean',
+    'sugar',
+    'arcade',
+    'picnic',
+    'toybox',
+    'toybox-sky',
+    'toybox-mint',
+    'toybox-mango',
+    'toybox-lavender',
+  ] as const
   const eachTheme = async (page: Page) => {
     for (const theme of themes) {
       await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)

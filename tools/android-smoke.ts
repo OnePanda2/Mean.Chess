@@ -616,14 +616,26 @@ await step('back button: closes the dialog first', async () => {
 })
 
 const savedAppearance = await page().evaluate<string | null>(`localStorage.getItem('${APPEARANCE_KEY}')`).catch(() => null)
-for (const [theme, n] of [['mean', 11], ['sugar', 12], ['arcade', 13], ['picnic', 14]] as const) {
+const THEME_SHOTS = [
+  ['mean', '11'],
+  ['sugar', '12'],
+  ['arcade', '13'],
+  ['picnic', '14'],
+  // The five Toybox colours (D-63).
+  ['toybox', '14a'],
+  ['toybox-sky', '14b'],
+  ['toybox-mint', '14c'],
+  ['toybox-mango', '14d'],
+  ['toybox-lavender', '14e'],
+] as const
+for (const [theme, n] of THEME_SHOTS) {
   await step(`theme behind the system bars: ${theme}`, async () => {
     await page().evaluate(`localStorage.setItem('${APPEARANCE_KEY}', JSON.stringify({ theme: '${theme}', animations: true, sound: true, vibration: true }))`)
     await navigate('/play/index.html', '/play/index.html')
     const applied = await page().evaluate<string>(`document.documentElement.dataset.theme ?? ''`)
     if (applied !== theme) throw new Error(`the page shows ${applied}`)
     await sleep(600)
-    await shot(`${String(n)}-theme-${theme}`)
+    await shot(`${n}-theme-${theme}`)
     return applied
   })
 }

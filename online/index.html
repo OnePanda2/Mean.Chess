@@ -26,7 +26,7 @@
       // Apply the saved theme before first paint (src/app/appearance.ts owns the format).
       try {
         var saved = JSON.parse(localStorage.getItem('mean-chess:appearance:v1') || '{}').theme
-        if (['mean', 'sugar', 'arcade', 'picnic'].indexOf(saved) >= 0) document.documentElement.dataset.theme = saved
+        if (['mean', 'sugar', 'arcade', 'picnic', 'toybox', 'toybox-sky', 'toybox-mint', 'toybox-mango', 'toybox-lavender'].indexOf(saved) >= 0) document.documentElement.dataset.theme = saved
       } catch (e) {}
     </script>
   </head>

@@ -1,6 +1,7 @@
 /**
  * Writes the app icon and splash screen into the Android project (docs/MOBILE-BLUEPRINT.md §5.5, B4):
- * icon C, the Kill Shot (D-62). Writes the Play Store icon into store/: icon B, the Warlord (D-58).
+ * icon C, the Kill Shot (D-62). Writes the Play Store icon into store/: the Warlord with devil horns
+ * and laser eyes (D-64).
  * All from tools/appIcon.ts. Run it again after changing that.
  *
  *   node tools/make-app-icon.ts
@@ -20,11 +21,9 @@ import {
   iconSvg,
   MONOCHROME,
   SPLASH_ICON,
-  STORE_BACKGROUND,
-  STORE_FOREGROUND,
+  storeIconSvg,
   vectorDrawable,
   type Cut,
-  type Layer,
 } from './appIcon.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -79,26 +78,21 @@ async function startBrowser() {
 const browser = await startBrowser()
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 })
-  const png = async (
-    path: string,
-    size: number,
-    cut: Cut,
-    inset: number,
-    opaque: boolean,
-    layers: readonly Layer[] = COLOUR,
-  ) => {
+  const draw = async (path: string, size: number, svg: string, opaque: boolean) => {
     await page.setViewportSize({ width: size, height: size })
-    await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block}</style>${iconSvg({ size, layers, cut, inset })}`)
+    await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block}</style>${svg}`)
     write(path, await page.screenshot({ omitBackground: !opaque, clip: { x: 0, y: 0, width: size, height: size } }))
   }
+  const png = (path: string, size: number, cut: Cut, inset: number, opaque: boolean) =>
+    draw(path, size, iconSvg({ size, layers: COLOUR, cut, inset }), opaque)
   for (const [density, scale] of Object.entries(DENSITIES)) {
     const size = LEGACY_DP * scale
     await png(join(res, `mipmap-${density}/ic_launcher.png`), size, 'rounded', LEGACY_INSET, false)
     await png(join(res, `mipmap-${density}/ic_launcher_round.png`), size, 'circle', LEGACY_INSET, false)
   }
   // Google Play: 512 × 512, full square; the store rounds the corners itself. The founder chose the
-  // whole Warlord for the store and the Kill Shot for phones (D-62).
-  await png(join(root, 'store/play-icon-512.png'), 512, 'square', 0, true, [STORE_BACKGROUND, STORE_FOREGROUND])
+  // Kill Shot for phones (D-62) and, for the store, the whole Warlord with horns and laser eyes (D-64).
+  await draw(join(root, 'store/play-icon-512.png'), 512, storeIconSvg(512), true)
 } finally {
   await browser.close()
 }

@@ -248,3 +248,149 @@ html[data-theme='arcade'] body::after {
   --move-duration: 230ms;
   --move-easing: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+
+/* ---------- Toybox: the same cruelty, now in chunky plastic (D-63) --------------------------- */
+/* For children: a rounded face, plastic squares, fat outlines, buttons that press in, and pieces that
+   bounce when they land. Five themes share it and differ only in the dark squares: Toybox keeps
+   Mean's umber; Sky, Mint, Mango and Lavender are the light, cheerful ones (the founder: children,
+   who play chess the most in India, would not take to the umber). */
+[data-theme^='toybox'] {
+  --toybox-dark: #6e6457;
+  --toybox-dark-shade: rgb(0 0 0 / 0.26);
+  --bg-image: radial-gradient(circle at 50% 0%, rgb(215 38 63 / 0.1), transparent 60%);
+  --bg-size: 100% 100%;
+  --font-display: 'Fredoka', ui-rounded, system-ui, sans-serif;
+  --font-body: 'Fredoka', ui-rounded, system-ui, sans-serif;
+  --font-ui: 'Fredoka', ui-rounded, system-ui, sans-serif;
+  --display-weight: 700;
+  --display-transform: none;
+  --display-tracking: 0.01em;
+  --radius: 22px;
+  --radius-small: 14px;
+  --radius-button: 18px;
+  --border-width: 2px;
+  --shadow: 0 8px 0 rgb(0 0 0 / 0.45), 0 18px 30px rgb(0 0 0 / 0.35);
+  --button-shadow: 0 4px 0 #000000;
+  --square-dark: var(--toybox-dark);
+  --square-light-bg:
+    linear-gradient(180deg, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0) 34%, rgb(0 0 0 / 0) 66%, rgb(0 0 0 / 0.16)),
+    #d6cebf;
+  --square-dark-bg:
+    linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 34%, rgb(0 0 0 / 0) 66%, var(--toybox-dark-shade)),
+    var(--toybox-dark);
+  --piece-shadow: drop-shadow(0 3px 0 rgb(0 0 0 / 0.42));
+  --move-duration: 280ms;
+  --move-easing: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* The bright boards: Mean's gold highlight and the blue Hint ring fade into them, so each has its own. */
+[data-theme='toybox-sky'] {
+  --toybox-dark: #5fb6e5;
+  --toybox-dark-shade: rgb(0 0 0 / 0.16);
+  --highlight-last: rgb(255 214 10 / 0.5);
+  --highlight-selected: rgb(255 214 10 / 0.75);
+  --hint-ring: #ff3d8b;
+}
+
+[data-theme='toybox-mint'] {
+  --toybox-dark: #5cc6a0;
+  --toybox-dark-shade: rgb(0 0 0 / 0.16);
+  --highlight-last: rgb(255 214 10 / 0.5);
+  --highlight-selected: rgb(255 214 10 / 0.75);
+  --hint-ring: #2f6fe0;
+}
+
+[data-theme='toybox-mango'] {
+  --toybox-dark: #f5a63c;
+  --toybox-dark-shade: rgb(0 0 0 / 0.16);
+  --highlight-last: rgb(236 72 153 / 0.36);
+  --highlight-selected: rgb(236 72 153 / 0.56);
+  --hint-ring: #2f6fe0;
+}
+
+[data-theme='toybox-lavender'] {
+  --toybox-dark: #9d8ce6;
+  --toybox-dark-shade: rgb(0 0 0 / 0.16);
+  --highlight-last: rgb(255 214 10 / 0.5);
+  --highlight-selected: rgb(255 214 10 / 0.75);
+  --hint-ring: #13a36b;
+}
+
+html[data-theme^='toybox'] body {
+  font-weight: 500;
+}
+
+/* Structure, not colours: only inside a Toybox theme, never inside another theme's preview in the
+   picker (the page itself carries the theme, so a plain descendant selector would reach them). */
+@scope ([data-theme^='toybox']) to ([data-theme]:not([data-theme^='toybox'])) {
+  /* The board: square-cornered squares (the founder: round ones distract from the game) in a chunky
+     tray. The tray's corners stay tight so the corner squares never poke past it. */
+  .board {
+    padding: 0;
+    border-radius: 3px;
+    background: #2a2520;
+    box-shadow:
+      0 0 0 6px #2a2520,
+      0 9px 0 6px #15120f,
+      0 18px 30px rgb(0 0 0 / 0.45);
+  }
+
+  /* Pieces: fat round outlines, like vinyl toys. */
+  .pa-body {
+    stroke-width: 4.5;
+    stroke-linejoin: round;
+  }
+
+  .pa-accent {
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
+
+  .pa-line,
+  .pa-cut {
+    stroke-width: 5;
+    stroke-linecap: round;
+  }
+
+  /* Buttons and cards: chunky, with a darker base, and they press in. */
+  .button {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  .button--primary {
+    box-shadow: 0 4px 0 #7d1022;
+  }
+
+  .button:active:not(:disabled),
+  .welcome-card:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #000000;
+  }
+
+  .welcome-card {
+    box-shadow: 0 6px 0 #000000;
+  }
+
+  .welcome-card:hover {
+    transform: translateY(-3px) rotate(-0.6deg);
+  }
+
+  .welcome-card__badge {
+    border-radius: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  .player-bar__avatar {
+    border-radius: 14px;
+  }
+
+  .player-bar__speech {
+    border-radius: 22px;
+  }
+
+  .toolbar-button {
+    font-weight: 600;
+  }
+}

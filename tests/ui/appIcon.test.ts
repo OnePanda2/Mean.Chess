@@ -5,12 +5,16 @@ import {
   ADAPTIVE_ICON,
   BACKGROUND,
   CANVAS,
+  DEVIL_HORN,
   FOREGROUND,
   KING,
+  LASER_EYE,
   MONOCHROME,
   SAFE_RADIUS,
   SPLASH_ICON,
-  STORE_FOREGROUND,
+  STORE_KING,
+  storeIconSvg,
+  VISIBLE,
   vectorDrawable,
   type Group,
   type Layer,
@@ -56,7 +60,7 @@ function reach(layer: Layer): number {
   )
 }
 
-describe('the app icon (D-62: the Kill Shot on phones, D-58: the Warlord on the store)', () => {
+describe('the app icon (D-62: the Kill Shot on phones; D-64: the horned Warlord on the store)', () => {
   it('in the Android project is the one tools/appIcon.ts describes (else run node tools/make-app-icon.ts)', () => {
     expect(res('drawable/ic_launcher_background.xml')).toBe(vectorDrawable(BACKGROUND))
     expect(res('drawable/ic_launcher_foreground.xml')).toBe(vectorDrawable(FOREGROUND))
@@ -88,9 +92,36 @@ describe('the app icon (D-62: the Kill Shot on phones, D-58: the Warlord on the 
     expect(res('drawable/ic_launcher_foreground.xml')).toContain('<clip-path')
   })
 
-  it('keeps the whole Warlord for the Play Store listing', () => {
-    expect(reach(STORE_FOREGROUND)).toBeLessThanOrEqual(SAFE_RADIUS)
-    expect(STORE_FOREGROUND.some((item) => 'shapes' in item && item.clip !== undefined)).toBe(false)
+  it('Play Store: the Warlord exactly as on the board, on the phone icon’s bone, horns and laser eyes added', () => {
+    const svg = storeIconSvg(512)
+    for (const d of Object.values(KING)) expect(svg).toContain(`d="${d}"`)
+    expect(svg).toContain('stop-color="#F6F1E8"')
+    expect(svg).not.toContain('#6E6457') // no board behind him any more
+    expect(svg).toContain(`d="${DEVIL_HORN.d}"`)
+    // The horn, the glow and the spark, each drawn for one side and mirrored for the other.
+    expect(svg.match(/<use href="#store-evil-\d" transform="translate\(100 0\) scale\(-1 1\)"\/>/g)).toHaveLength(3)
+  })
+
+  it('Play Store: the horns and the eyes’ flare stay clear of the corners the store rounds off', () => {
+    const { at, scale, origin } = STORE_KING
+    const placed = ([x, y]: readonly [number, number]): [number, number] => [
+      at[0] + scale * (x - origin[0]),
+      at[1] + scale * (y - origin[1]),
+    ]
+    const { x, y, flare } = LASER_EYE
+    const points = [...corners(DEVIL_HORN.d), [x - flare, y] as const, [x + flare, y] as const]
+    for (const point of points) {
+      // Left and mirrored right: inside the circle the store's square fits round, never in a corner.
+      for (const side of [point, [100 - point[0], point[1]] as const]) {
+        const [px, py] = placed(side)
+        expect(Math.hypot(px - CANVAS / 2, py - CANVAS / 2)).toBeLessThanOrEqual(VISIBLE / 2)
+      }
+    }
+  })
+
+  it('Play Store: the icon file is 512 × 512', () => {
+    const png = readFileSync(join(process.cwd(), 'store/play-icon-512.png'))
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512])
   })
 
   it('splash screen: the icon on the Mean background, not Android’s default robot', () => {
