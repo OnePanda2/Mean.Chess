@@ -22,8 +22,10 @@ if (apk === undefined) {
 }
 mkdirSync(out, { recursive: true })
 
-const adb = (...args: string[]): string => execFileSync(ADB, args, { encoding: 'utf8' })
+const adb = (...args: string[]): string => execFileSync(ADB, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Whether the device has a network again (the emulator doesn't answer pings, so ask Android). */
+const networkUp = (): boolean => /Active default network: \d+/.test(adb('shell', 'dumpsys', 'connectivity'))
 
 async function waitFor<T>(what: string, probe: () => Promise<T | null> | T | null, timeoutMs = 45_000): Promise<T> {
   const deadline = Date.now() + timeoutMs
@@ -366,6 +368,9 @@ await step('offline: airplane mode', async () => {
     return detail
   } finally {
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
+    // Later steps talk to Google (ads, consent): wait for the network to come back.
+    await waitFor('the network', () => (networkUp() ? true : null), 30_000).catch(() => undefined)
+    await sleep(2_000)
   }
 })
 
@@ -511,10 +516,18 @@ await step('ads: a full-screen ad only when the next game starts', async () => {
   if (resumedActivity().includes('AdActivity')) throw new Error(`an ad covered the result: ${resumedActivity()}`)
   await click('[role="dialog"] button', 'Play again')
   const ad = await waitFor('the full-screen ad', () => (resumedActivity().includes('AdActivity') ? resumedActivity() : null), 15_000).catch(
-    (error: unknown) => {
-      throw new Error(`${String(error)}\n${adLog()}`, { cause: error })
+    async (error: unknown) => {
+      // Google sometimes has no test ad to give ("No fill"). Then the new game must simply start.
+      if (!page().problems.some((p) => p.includes('No fill'))) throw new Error(`${String(error)}\n${adLog()}`, { cause: error })
+      const fresh = await page().evaluate<boolean>(`!document.querySelector('[role="dialog"]') && document.body.textContent.includes('No moves yet')`)
+      if (!fresh) throw new Error('no ad to show, and the new game did not start either', { cause: error })
+      return null
     },
   )
+  if (ad === null) {
+    await shot('18-no-fill-new-game')
+    return 'Google had no test ad to show (No fill); the new game started without one'
+  }
   await sleep(2_000)
   await shot('18-interstitial')
   const counter = await page().evaluate<string>(`localStorage.getItem('mean-chess:ads:v1') ?? ''`)
@@ -548,8 +561,15 @@ if (last) {
   problems.push(...last.problems)
   last.close()
 }
-results.push({ step: 'no console errors', ok: problems.length === 0, detail: problems.join(' | ') })
-console.log(problems.length === 0 ? 'ok   no console errors' : `FAIL console errors:\n  ${problems.join('\n  ')}`)
+// Debug builds log every failed plugin call. Google having no ad to show is normal, and handled.
+const expected = problems.filter((p) => p.includes('No fill'))
+const unexpected = problems.filter((p) => !expected.includes(p))
+results.push({
+  step: 'no console errors',
+  ok: unexpected.length === 0,
+  detail: [...unexpected, ...expected.map((p) => `expected: ${p}`)].join(' | '),
+})
+console.log(unexpected.length === 0 ? 'ok   no console errors' : `FAIL console errors:\n  ${unexpected.join('\n  ')}`)
 writeFileSync(join(out, 'report.json'), `${JSON.stringify(results, null, 2)}\n`)
 try {
   writeFileSync(join(out, 'logcat.txt'), adb('logcat', '-d', '-t', '20000'))

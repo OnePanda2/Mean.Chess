@@ -56,6 +56,8 @@ let adsReady: Promise<boolean> | null = null
  * first. No ad is requested until consent is settled, and none if the player can't be shown ads.
  */
 function ready(units: AdUnits): Promise<boolean> {
+  // Offline there is nothing to ask Google; a later page (or call) tries again.
+  if (!navigator.onLine) return Promise.resolve(false)
   adsReady ??= (async () => {
     let info = await AdMob.requestConsentInfo()
     if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable === true) {
@@ -153,6 +155,7 @@ export async function showInterstitial(units: AdUnits): Promise<boolean> {
 }
 
 export async function privacyChoicesNeeded(): Promise<boolean> {
+  if (!navigator.onLine) return false
   const info = await AdMob.requestConsentInfo()
   // The plugin doesn't export its PrivacyOptionsRequirementStatus enum; its values are strings.
   const status: string = info.privacyOptionsRequirementStatus
