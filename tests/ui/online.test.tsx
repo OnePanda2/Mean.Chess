@@ -108,6 +108,70 @@ describe('the online page', () => {
     expect(server.rooms.get(gameId)?.status).toBe('active')
   })
 
+  it('lets the one who invites choose each player’s time, and both play by the server’s clock (D-67)', async () => {
+    const OnlineApp = await loadApp()
+    const user = userEvent.setup()
+    render(<OnlineApp />)
+    // The same choice as two friends on one device: 10 minutes each until changed.
+    expect(screen.getByRole('button', { name: '10 minutes each' }).getAttribute('aria-pressed')).toBe('true')
+    await user.click(screen.getByRole('button', { name: '15 minutes each, plus 10 seconds a move' }))
+    await user.click(screen.getByRole('radio', { name: 'White' }))
+    await user.click(screen.getByRole('button', { name: 'Create invite' }))
+    await screen.findByRole('heading', { name: 'Send this link to your friend' })
+    expect(screen.getByText('You play White · 15 minutes each, plus 10 seconds a move')).toBeTruthy()
+    const gameId = [...server.rooms.keys()][0] ?? ''
+    expect(server.rooms.get(gameId)?.clock?.control).toEqual({ minutes: 15, increment: 10 })
+    expect(JSON.parse(localStorage.getItem('mean-chess:time-control:v1') ?? 'null')).toEqual({ minutes: 15, increment: 10 })
+
+    const friendToken = 'friend'.padEnd(43, 'f')
+    act(() => {
+      server.joinAs(gameId, friendToken)
+    })
+    const friend = scriptedPlayer(gameId, friendToken)
+    await act(async () => {
+      await friend.hello()
+    })
+    await waitFor(() => expect(status()).toBe('Your move'))
+    // The opponent's bar above the board, yours below, each with a clock.
+    expect([...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))).toEqual(['Opponent, Black', 'You, White, to move'])
+    expect(screen.getAllByRole('timer').map((clock) => clock.textContent)).toEqual(['15:00', '15:00'])
+    expect(screen.getByText(/^Make your first move within (60|59) s, or the game is cancelled\.$/)).toBeTruthy()
+
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    await waitFor(() => expect(friend.last()).toMatchObject({ t: 'moved', ply: 1 }))
+    expect(screen.getByText(/^If they don't make their first move within \d+ s, the game is cancelled\.$/)).toBeTruthy()
+    server.now += 5_000
+    await act(async () => {
+      friend.move(1, 'e7e5')
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(status()).toBe('Your move'))
+    // Both first moves were free; now White's clock runs.
+    expect(screen.queryByText(/first move within/)).toBeNull()
+    expect(screen.getByRole('timer', { name: /^White’s time/ }).classList.contains('clock--running')).toBe(true)
+
+    // White lets the 15 minutes run out: the server ends the game on time (R7).
+    server.now += 15 * 60_000
+    await act(async () => {
+      friend.send({ t: 'draw-offer' })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(status()).toBe('You lose. White ran out of time. Black wins.'))
+    expect(screen.getByRole('timer', { name: /^White’s time/ }).textContent).toBe('0:00.0')
+    expect(server.rooms.get(gameId)?.result).toEqual({ winner: 'black', reason: 'timeout' })
+  })
+
+  it('tells an invited friend the time before they join', async () => {
+    const OnlineApp = await loadApp()
+    const body = { protocol: 1, rules: '0.1', color: 'black', time: { minutes: 5, increment: 3 } }
+    await server.fetch('https://server.test/v1/games', { method: 'POST', body: JSON.stringify(body) })
+    const gameId = [...server.rooms.keys()][0] ?? ''
+    window.history.replaceState(null, '', `/online/?g=${gameId}`)
+    render(<OnlineApp />)
+    expect(await screen.findByText(/^You'll play White, 5 minutes each, plus 3 seconds a move\. Mean Chess is/)).toBeTruthy()
+  })
+
   it('shows strangers that a game is taken, and finished games read-only', async () => {
     const OnlineApp = await loadApp()
     await server.fetch('https://server.test/v1/games', { method: 'POST', body: JSON.stringify({ protocol: 1, rules: '0.1', color: 'white' }) })

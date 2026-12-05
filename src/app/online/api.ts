@@ -11,6 +11,7 @@ import {
   type HttpErrorCode,
   type Result,
   type Seat,
+  type TimeControl,
 } from '../../online/index.ts'
 
 /** The server's base URL, set at build time. Empty when online play isn't configured. */
@@ -56,8 +57,9 @@ export interface SeatGrant {
   readonly token: string
 }
 
-export function createGame(color: ColorChoice): Promise<ApiResult<SeatGrant>> {
-  return call('/v1/games', postJson({ protocol: PROTOCOL_VERSION, rules: RULES_VERSION, color }))
+/** Creates a game; `time` is each player's time, chosen by the one who invites (D-67). */
+export function createGame(color: ColorChoice, time: TimeControl): Promise<ApiResult<SeatGrant>> {
+  return call('/v1/games', postJson({ protocol: PROTOCOL_VERSION, rules: RULES_VERSION, color, time }))
 }
 
 /** Joins with a fresh nonce kept for this tab, so a retry after a lost answer gets the same seat. */
@@ -81,7 +83,7 @@ export function joinGame(gameId: string): Promise<ApiResult<SeatGrant>> {
 }
 
 export type GameInfo =
-  | { readonly status: 'waiting'; readonly creatorColor: Seat }
+  | { readonly status: 'waiting'; readonly creatorColor: Seat; readonly time?: TimeControl | null }
   | { readonly status: 'active' }
   | { readonly status: 'finished'; readonly game: { readonly start: string; readonly moves: readonly string[] }; readonly result: Result | null }
 

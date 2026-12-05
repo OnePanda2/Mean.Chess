@@ -114,7 +114,7 @@ async function route(request: Request, env: Env, origin: string | null, cors: Re
     }
     const gameId = generateGameId(randomBytes)
     const token = generateToken(randomBytes)
-    const you = await env.GAME_ROOM.get(env.GAME_ROOM.idFromName(gameId)).create(gameId, parsed.body.color, await hashToken(token), now)
+    const you = await env.GAME_ROOM.get(env.GAME_ROOM.idFromName(gameId)).create(gameId, parsed.body.color, await hashToken(token), now, parsed.body.time ?? null)
     return json({ gameId, you, token, protocol: PROTOCOL_VERSION, rules: RULES_VERSION }, 201, cors)
   }
 
@@ -150,7 +150,8 @@ async function route(request: Request, env: Env, origin: string | null, cors: Re
     const info = await room.info()
     if (!info.found) return fail('not-found', 404, cors)
     if (info.status === 'finished') return json({ status: 'finished', game: info.game, result: info.result, finishedAt: info.finishedAt }, 200, cors)
-    return json(info.status === 'waiting' ? { status: 'waiting', creatorColor: info.creatorColor } : { status: 'active' }, 200, cors)
+    const waiting = info.status === 'waiting' ? { status: 'waiting', creatorColor: info.creatorColor, time: info.time } : null
+    return json(waiting ?? { status: 'active' }, 200, cors)
   }
 
   return fail('not-found', 404, cors)

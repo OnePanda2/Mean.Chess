@@ -60,7 +60,7 @@ The invite link is the game's permanent address. Who opens it decides what they 
 
 | From | Event | To | Who | Notes |
 |---|---|---|---|---|
-| — | `POST /v1/games` | waiting | anyone (rate limited) | Creator chooses White, Black or random (default random) |
+| — | `POST /v1/games` | waiting | anyone (rate limited) | Creator chooses each player's time (§10, D-67) and White, Black or random (default random) |
 | waiting | `POST /v1/games/:id/join` | active | anyone with the link, after clicking **Join** | The page never joins by itself on load, so link previews and crawlers can't take the seat |
 | waiting | `abort` from the creator | finished (aborted) | creator | "Cancel invite" |
 | waiting | alarm at created + 24 h | expired, deleted | server | Unjoined rooms don't pile up |
@@ -82,9 +82,9 @@ allowed origins only.
 
 | Method and path | Request | Success | Errors |
 |---|---|---|---|
-| `POST /v1/games` | `{"protocol":1,"rules":"0.1","color":"white"\|"black"\|"random"}` | `201 {"gameId","you":"white"\|"black","token","protocol","rules"}` | 400 `bad-request`, 403 `origin-not-allowed`, 409 `unsupported-protocol` / `rules-mismatch`, 429 `rate-limited` (+`Retry-After`), 503 `online-full` (the day's capacity is used up; the body includes `reopensAt`) or `unavailable` (kill switch) |
+| `POST /v1/games` | `{"protocol":1,"rules":"0.1","color":"white"\|"black"\|"random","time":{"minutes":10,"increment":5}}` (`time` optional: absent or null makes a game without a clock, as older clients do) | `201 {"gameId","you":"white"\|"black","token","protocol","rules"}` | 400 `bad-request`, 403 `origin-not-allowed`, 409 `unsupported-protocol` / `rules-mismatch`, 429 `rate-limited` (+`Retry-After`), 503 `online-full` (the day's capacity is used up; the body includes `reopensAt`) or `unavailable` (kill switch) |
 | `POST /v1/games/:id/join` | `{"protocol":1,"rules":"0.1","joinNonce":"…"}` | `200 {"gameId","you","token"}`. A retry with the same `joinNonce` returns the same seat with a fresh token, and the old one stops working. | 404 `not-found`, 409 `game-full`, 410 `game-over`, 429, 503 |
-| `GET /v1/games/:id` | — | `200` with `status` and `creatorColor` while waiting; `status` only while active (no live spectating in v0.3); for a finished game, the SavedGame v1 record plus result and dates | 404 `not-found` (unknown, expired or deleted) |
+| `GET /v1/games/:id` | — | `200` with `status`, `creatorColor` and `time` (null without a clock) while waiting; `status` only while active (no live spectating in v0.3); for a finished game, the SavedGame v1 record plus result and dates | 404 `not-found` (unknown, expired or deleted) |
 | `GET /v1/games/:id/ws` | WebSocket upgrade. **No token in the URL.** | 101, then the WebSocket session (§5) | 400 (not an upgrade), 403 `origin-not-allowed`, 404, 429, 503 |
 | `GET /v1/health` | — | `200 {"ok":true,"protocol":1,"rules":"0.1","build":"<git sha>"}` | — |
 | `POST /v1/events` (approved, F6b; batched and sampled, P2-34) | `{"e":["tutorial-started"\|"tutorial-completed"\|"computer-game-started"\|"friend-game-started", …]}`: one request per page visit with that visit's events, sent by 1 visit in 4 | 204 | 400, 429 |
@@ -158,7 +158,7 @@ type Seat = 'white' | 'black'
 type EndReason =
   | 'royal-capture' | 'royal-slaughter' | 'checkmate'          // engine, decisive
   | 'stalemate' | 'threefold' | 'fifty-move'                   // engine, drawn
-  | 'resignation' | 'agreement'                                // engine helpers
+  | 'resignation' | 'agreement' | 'timeout'                   // engine helpers
   | 'claim-win' | 'claim-draw' | 'aborted' | 'abandoned' | 'move-limit'  // online only (F2)
 interface Result { winner: Seat | null; reason: EndReason }
 
@@ -175,18 +175,29 @@ interface StateEvent {
   claimableAt: number | null       // server time when `you` may claim; null if not applicable
   result: Result | null
   serverTime: number               // epoch ms, for countdown offsets
+  clock?: Clock | null             // a timed game's clock (§10); absent from older servers
+}
+
+// §10. `since` is server time: the running side's time is `white`/`black` minus (now − since).
+interface Clock {
+  control: { minutes: number; increment: number }
+  white: number; black: number     // ms left
+  running: Seat | null             // null before both first moves, and after the end
+  since: number                    // epoch ms
+  ply: number                      // moves the clock has seen
 }
 
 type ServerEvent =
   | StateEvent
   | { t: 'moved'; rev: number; ply: number; uci: string; by: Seat; mid: string
       fen: string                  // MeanFEN after the move: the desync check
-      result: Result | null }      // set when this move ended the game
+      result: Result | null        // set when this move ended the game
+      clock?: Clock; serverTime?: number }  // timed games only
   | { t: 'rejected'; rev: number; of: string; code: RejectCode; mid?: string }  // sender only
   | { t: 'presence'; rev: number; connected: Record<Seat, boolean>
       absentSince: Record<Seat, number | null>; serverTime: number }
   | { t: 'draw'; rev: number; offeredBy: Seat | null; declinedBy: Seat | null }
-  | { t: 'ended'; rev: number; result: Result }                 // endings that are not moves
+  | { t: 'ended'; rev: number; result: Result; clock?: Clock }  // endings that are not moves
   | { t: 'rematch'; rev: number; offeredBy: Seat | null; declinedBy: Seat | null
       next: { gameId: string; you: Seat } | null }               // `you` is per recipient
   | { t: 'error'; code: ErrorCode; errorId?: string }           // connection-level, then close
@@ -318,31 +329,37 @@ aren't at the same table. **The founder approved every recommendation below on 8
 Capture". The canonical rules (RULES.md, D-04) say "no **royal move**", which also excludes Royal
 Slaughter. The engine implements RULES.md, so nothing changes. Recorded so nobody "fixes" it.
 
-## 10. Clocks: deferred to v0.4, specified now
+## 10. Clocks (built for D-67)
 
-**v0.3 has no clocks** (P2-07). Clocks add server time authority, flag detection by alarm, lag
-handling, and interaction with disconnects. v0.3's job is reliable complete games.
+v0.3 shipped without clocks (P2-07). The founder asked for them on 2026-12-05 (D-67): **the one who
+invites chooses each player's time**, the same choice as two friends on one device get. Clocks also
+had to come before any public lobby (v0.5): strangers without clocks can stall forever.
 
-But clocks must come **before** any public lobby (v0.5): strangers without clocks can stall forever.
-
-v0.4 semantics, so that v0.3's data model leaves room:
-- **Time controls:** none (as v0.3), or Fischer increment. Presets (the same as two friends on one
-  device get, D-67): 5, 10, 15, 20, 30 and 60 minutes, and 2+1, 3+2, 5+3, 10+5, 15+10, 30+20, plus
-  custom (1–60 minutes, 0–30 s increment). Correspondence (days per move) comes later. The clock
+As built (`src/online/clock.ts`, `server/src/room.ts`):
+- **Time controls:** Fischer increment. The page always sends one (10 minutes until changed, then
+  the last choice). A game without a clock (`time` absent or null) is still accepted, for games made
+  before and for older clients. Presets: 5, 10, 15, 20, 30 and 60 minutes, and 2+1, 3+2, 5+3, 10+5,
+  15+10, 30+20, plus custom (1–60 minutes, 0–30 s increment). Correspondence (days per move) comes later. The clock
   arithmetic is shared with games on one device: `src/online/clock.ts`, pure, given `now`.
-- **Authority:** the server stores each side's remaining milliseconds and `turnStartedAt`. When a move
-  arrives:
-  1. `elapsed = now − turnStartedAt`;
+- **Authority:** the server stores each side's remaining milliseconds and `since` (when the running
+  clock started; the `clock` column, JSON, schema 2). When a move arrives:
+  1. `elapsed = now − since`;
   2. if `remaining − elapsed ≤ 0`, the mover's flag has fallen: loss (R7), and the move is not
      applied;
   3. otherwise the mover's clock becomes `remaining − elapsed + increment`.
 - **Clock start:** each side's clock starts only after its first move. If White doesn't move within
   60 s of the game starting (or Black within 60 s of White's first move), the game is aborted. This is
-  Lichess-style.
+  Lichess-style. The join resets `since`, so both players count the minute from the clock: the page
+  says "Make your first move within 42 s, or the game is cancelled" (and the other player sees theirs).
+- **Checked first:** before any message counts, and when the alarm fires, the server checks the flag
+  and the first-move deadline. A move made after the flag fell is not played, and anything sent after
+  it (a resignation included) finds the game already lost on time.
 - **Flags with nobody moving:** an alarm is set for the moment the side to move runs out. When it fires,
   the object re-checks and ends the game (`timeout`, a new end reason).
-- **Display:** the client counts down locally from the last event, corrected by `serverTime`. Timers
-  in background tabs are throttled, but the display is cosmetic: the server decides.
+- **Display:** each player's clock is in their bar (the opponent's above the board, yours below), as
+  on one device. The client counts down locally from the last event, corrected by `serverTime`.
+  Timers in background tabs are throttled, but the display is cosmetic: the server decides.
+- **Rematch:** the same time as the game before.
 - **Lag:** none at first. If players complain, add Lichess-style compensation, capped (for example up
   to 300 ms per move from the measured round trip). That would be a v0.4.x decision.
 - **Disconnects:** the absent player's clock keeps running. The claim rule (R1) still applies.
@@ -384,6 +401,7 @@ v0.4 semantics, so that v0.3's data model leaves room:
 | `WAITING_EXPIRY_MS` | 24 h |
 | `IDLE_ABANDON_MS` | 7 days |
 | `FINISHED_RETENTION_MS` | 30 days |
+| `FIRST_MOVE_MS` (timed games, §10) | 60,000 |
 | `MAX_PLY` | 2,000 |
 | `MAX_MESSAGE_BYTES` | 2,048 |
 | `MAX_SOCKETS_PER_SEAT` / `MAX_PENDING_SOCKETS` | 3 / 4 |
@@ -397,10 +415,10 @@ v0.4 semantics, so that v0.3's data model leaves room:
 
 | State | Screen |
 |---|---|
-| `/online/` with no game | **Create a game** (choose White, Black or random) and **Join with a code** |
+| `/online/` with no game | **Create a game** (each player's time: the same buttons as on one device; then White, Black or random) and **Join with a code** |
 | Creator waiting | The invite link with **Copy** and **Share**, the code in large type (`7KQ2M-X9FTA`), "Waiting for your friend…", **Cancel invite** |
-| Invitee arrives | "You've been challenged to Mean Chess. You'll play Black." The three key rules (the existing quick rules), a tutorial link (opens in a new tab), and **Join game** |
-| Playing | The existing board and side panel. "Your move" or "Their move"; draw offer and answer; resign; abort while allowed |
+| Invitee arrives | "You've been challenged to Mean Chess. You'll play Black, 10 minutes each." The three key rules (the existing quick rules), a tutorial link (opens in a new tab), and **Join game** |
+| Playing | The board between two player bars ("Opponent" above, "You" below), each with its clock, and the side panel. "Your move" or "Their move"; draw offer and answer; resign; abort while allowed |
 | Opponent away | Banner: "Opponent left the game", with a countdown to **Claim win** or **Call it a draw** |
 | Reconnecting | Banner after 2 s: "Reconnecting…" and **Retry now**. Input is locked; the board stays visible. |
 | Finished | The existing result dialog, plus **Rematch**, **Share this game** and **New game** |

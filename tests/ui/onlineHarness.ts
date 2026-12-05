@@ -65,7 +65,8 @@ export class FakeServer {
       const gameId = `GAME${String(++this.counter).padStart(6, '0')}`
       const token = `token-${gameId}-creator`.padEnd(43, 'x')
       const color: Seat = parsed.body.color === 'random' ? 'white' : parsed.body.color
-      this.apply(gameId, createRoom({ id: gameId, creatorColor: color, creatorTokenHash: hashOf(token), now: this.now }), null)
+      const room = createRoom({ id: gameId, creatorColor: color, creatorTokenHash: hashOf(token), now: this.now, timeControl: parsed.body.time ?? null })
+      this.apply(gameId, room, null)
       return json({ gameId, you: color, token, protocol: 1, rules: '0.1' }, 201)
     }
     const match = /^\/v1\/games\/([^/]+)(\/join)?$/.exec(url.pathname)
@@ -77,7 +78,7 @@ export class FakeServer {
       if (!answer.ok) return json({ error: answer.code }, answer.code === 'game-full' ? 409 : 410)
       return json({ gameId: match[1], you: answer.seat, token })
     }
-    if (room.status === 'waiting') return json({ status: 'waiting', creatorColor: room.creatorColor })
+    if (room.status === 'waiting') return json({ status: 'waiting', creatorColor: room.creatorColor, time: room.clock?.control ?? null })
     if (room.status === 'active') return json({ status: 'active' })
     return json({ status: 'finished', game: { start: room.startFen, moves: room.moves.map((m) => m.uci) }, result: room.result })
   }

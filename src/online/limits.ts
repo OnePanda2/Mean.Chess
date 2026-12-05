@@ -25,6 +25,9 @@ export const WAITING_EXPIRY_MS = 24 * 60 * 60 * 1_000
 export const IDLE_ABANDON_MS = 7 * 24 * 60 * 60 * 1_000
 export const FINISHED_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000
 
+/** A timed game is aborted if White's first move, or Black's, doesn't come within this (§10). */
+export const FIRST_MOVE_MS = 60_000
+
 export const MAX_PLY = 2_000
 export const MAX_MESSAGE_BYTES = 2_048
 export const MAX_SOCKETS_PER_SEAT = 3

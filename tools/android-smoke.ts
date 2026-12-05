@@ -568,8 +568,11 @@ await step('links: footer → privacy', async () => {
 await step('online page renders', async () => {
   await navigate('/online/index.html', '/online/index.html')
   const heading = await page().evaluate<string | null>(`document.querySelector('h1')?.textContent ?? null`)
+  // The one who invites chooses each player's time, with the same buttons as on one device (D-67).
+  const times = await page().evaluate<number>(`document.querySelectorAll('.online__create .time-choice').length`)
   await shot('07-online')
-  return `"${heading}"`
+  if (heading === 'Play a friend online' && times !== 13) throw new Error(`${String(times)} time buttons, not 13`)
+  return `"${heading}"; ${String(times)} time buttons`
 })
 
 let keysBefore: string[] = []

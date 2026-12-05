@@ -4,6 +4,7 @@
  * parses client messages (§6) and HTTP bodies (§4); the client parses server events (§7). Parsers
  * never throw: they return a result, and unknown fields are dropped.
  */
+import { isClock, isTimeControl, type Clock, type TimeControl } from './clock.ts'
 import { isJoinNonce, isMid, isToken } from './ids.ts'
 import { MAX_MESSAGE_BYTES, MAX_PLY } from './limits.ts'
 
@@ -129,6 +130,8 @@ export interface StateEvent {
   readonly claimableAt: number | null
   readonly result: Result | null
   readonly serverTime: number
+  /** Both players' time in a timed game (§10); null or absent when untimed. */
+  readonly clock?: Clock | null
 }
 
 export type ServerEvent =
@@ -142,11 +145,14 @@ export type ServerEvent =
       readonly mid: string
       readonly fen: string
       readonly result: Result | null
+      /** A timed game's clock after the move, and the server's time then (§10). */
+      readonly clock?: Clock | null
+      readonly serverTime?: number
     }
   | { readonly t: 'rejected'; readonly rev: number; readonly of: string; readonly code: RejectCode; readonly mid?: string }
   | ({ readonly t: 'presence'; readonly rev: number; readonly serverTime: number } & Presence)
   | { readonly t: 'draw'; readonly rev: number; readonly offeredBy: Seat | null; readonly declinedBy: Seat | null }
-  | { readonly t: 'ended'; readonly rev: number; readonly result: Result }
+  | { readonly t: 'ended'; readonly rev: number; readonly result: Result; readonly clock?: Clock | null }
   | {
       readonly t: 'rematch'
       readonly rev: number
@@ -169,6 +175,8 @@ export interface CreateRequest {
   readonly protocol: number
   readonly rules: string
   readonly color: ColorChoice
+  /** Each player's time, chosen by the one who invites (§10, D-67); null or absent: no clock. */
+  readonly time?: TimeControl | null
 }
 
 export interface JoinRequest {
@@ -231,6 +239,8 @@ function isSeatRecord<T>(value: unknown, check: (v: unknown) => v is T): value i
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 const isTimeOrNull = (value: unknown): value is number | null => value === null || isInt(value)
+/** Absent (an older server), null (untimed) or a clock. */
+const isClockField = (value: unknown): boolean => value === undefined || value === null || isClock(value)
 
 function isPresence(value: Fields): boolean {
   return isSeatRecord(value.connected, isBool) && isSeatRecord(value.absentSince, isTimeOrNull)
@@ -326,7 +336,8 @@ export function parseServerEvent(text: string): ParsedServerEvent {
         isPresence(presence) &&
         isTimeOrNull(data.claimableAt) &&
         isResultOrNull(data.result) &&
-        isInt(data.serverTime)
+        isInt(data.serverTime) &&
+        isClockField(data.clock)
       return ok ? { ok: true, event: data as unknown as StateEvent } : fail
     }
     case 'moved':
@@ -336,7 +347,9 @@ export function parseServerEvent(text: string): ParsedServerEvent {
         isSeat(data.by) &&
         isMid(data.mid) &&
         isString(data.fen, 120) &&
-        isResultOrNull(data.result)
+        isResultOrNull(data.result) &&
+        isClockField(data.clock) &&
+        (data.serverTime === undefined || isInt(data.serverTime))
         ? { ok: true, event: data as unknown as ServerEvent }
         : fail
     case 'rejected':
@@ -354,7 +367,7 @@ export function parseServerEvent(text: string): ParsedServerEvent {
         ? { ok: true, event: data as unknown as ServerEvent }
         : fail
     case 'ended':
-      return rev && isResult(data.result) ? { ok: true, event: data as unknown as ServerEvent } : fail
+      return rev && isResult(data.result) && isClockField(data.clock) ? { ok: true, event: data as unknown as ServerEvent } : fail
     case 'rematch':
       return rev && isSeatOrNull(data.offeredBy) && isSeatOrNull(data.declinedBy) && isNextOrNull(data.next)
         ? { ok: true, event: data as unknown as ServerEvent }
@@ -384,7 +397,11 @@ export function parseCreateRequest(text: string): BodyResult<CreateRequest> {
   if (!data || !isInt(data.protocol, 0, 1_000) || !isRules(data.rules)) return { ok: false }
   const color = data.color ?? 'random'
   if (color !== 'white' && color !== 'black' && color !== 'random') return { ok: false }
-  return { ok: true, body: { protocol: data.protocol, rules: data.rules, color } }
+  const time = data.time ?? null
+  if (time !== null && !isTimeControl(time)) return { ok: false }
+  const body: CreateRequest = { protocol: data.protocol, rules: data.rules, color }
+  // Only the two numbers are kept: unknown fields are dropped.
+  return { ok: true, body: time ? { ...body, time: { minutes: time.minutes, increment: time.increment } } : body }
 }
 
 /** `POST /v1/games/:id/join` (§4). */

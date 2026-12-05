@@ -2,7 +2,10 @@
  * Chess clocks (ONLINE-PROTOCOL.md §10), shared by games on one device and the game server. Pure:
  * every function is given the time (`now`, in milliseconds) instead of reading a clock.
  */
-import { opponentOf, type Seat } from './protocol.ts'
+import type { Seat } from './protocol.ts'
+
+// Not protocol.ts's opponentOf: protocol.ts checks clocks with isClock, so a value import would loop.
+const other = (seat: Seat): Seat => (seat === 'white' ? 'black' : 'white')
 
 /** A Fischer time control: minutes for each player, plus seconds added after each of their moves. */
 export interface TimeControl {
@@ -38,6 +41,22 @@ export function isTimeControl(value: unknown): value is TimeControl {
     (minutes as number) <= MAX_MINUTES &&
     (increment as number) >= 0 &&
     (increment as number) <= MAX_INCREMENT
+  )
+}
+
+const isMs = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
+
+/** A clock as the game server sends it (ONLINE-PROTOCOL §10). */
+export function isClock(value: unknown): value is Clock {
+  if (typeof value !== 'object' || value === null) return false
+  const { control, white, black, running, since, ply } = value as Record<string, unknown>
+  return (
+    isTimeControl(control) &&
+    isMs(white) &&
+    isMs(black) &&
+    (running === null || running === 'white' || running === 'black') &&
+    isMs(since) &&
+    isMs(ply)
   )
 }
 
@@ -103,7 +122,7 @@ export function runClock(clock: Clock, sideToMove: Seat, now: number): Clock {
  */
 export function clockAfterMove(clock: Clock, mover: Seat, now: number): Clock {
   const charged = clock.running === mover ? timeLeft(clock, mover, now) + clock.control.increment * 1000 : clock[mover]
-  return runClock({ ...withTime(clock, mover, charged), ply: clock.ply + 1 }, opponentOf(mover), now)
+  return runClock({ ...withTime(clock, mover, charged), ply: clock.ply + 1 }, other(mover), now)
 }
 
 /** After moves are taken back on one device: the time already used stays used. */

@@ -9,6 +9,7 @@ import { currentPosition, importGame, play, toMeanFen, toUci, type GameRecord, t
 import {
   generateMid,
   opponentOf,
+  type Clock,
   type GameStatus,
   type NextGame,
   type Presence,
@@ -32,6 +33,8 @@ export interface OnlineMeta {
   readonly claimableAt: number | null
   /** Server time minus local time, for countdowns. */
   readonly clockOffset: number
+  /** Both players' time in a timed game, as of the server's last word (§10); null when untimed. */
+  readonly clock: Clock | null
 }
 
 const EMPTY_META: OnlineMeta = {
@@ -42,6 +45,7 @@ const EMPTY_META: OnlineMeta = {
   presence: null,
   claimableAt: null,
   clockOffset: 0,
+  clock: null,
 }
 
 interface Pending {
@@ -136,6 +140,7 @@ export function useOnlineGame({ gameId, token, you, createSocket }: OnlineGameOp
             presence: event.presence,
             claimableAt: event.claimableAt,
             clockOffset: event.serverTime - Date.now(),
+            clock: event.clock ?? null,
           })
           // Reconcile a move that was in flight (§8.2).
           const waiting = pendingRef.current
@@ -180,11 +185,14 @@ export function useOnlineGame({ gameId, token, you, createSocket }: OnlineGameOp
           } else {
             dispatch({ type: 'computer-move', uci: event.uci, ply: event.ply - 1 })
           }
+          const { clock, serverTime } = event
           setMeta((m) => ({
             ...m,
             drawOffer: event.result ? null : m.drawOffer,
             result: event.result ?? m.result,
             status: event.result ? 'finished' : m.status,
+            clock: clock === undefined ? m.clock : clock,
+            clockOffset: serverTime === undefined ? m.clockOffset : serverTime - Date.now(),
           }))
           return
         }
@@ -216,7 +224,10 @@ export function useOnlineGame({ gameId, token, you, createSocket }: OnlineGameOp
               }
             }
             if (event.t === 'draw') return { ...m, drawOffer: event.offeredBy }
-            if (event.t === 'ended') return { ...m, result: event.result, status: 'finished', drawOffer: null, claimableAt: null }
+            if (event.t === 'ended') {
+              const clock = event.clock === undefined ? m.clock : event.clock
+              return { ...m, result: event.result, status: 'finished', drawOffer: null, claimableAt: null, clock }
+            }
             return { ...m, rematch: { offeredBy: event.offeredBy, next: event.next ?? m.rematch.next } }
           })
           return

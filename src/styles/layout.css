@@ -1176,6 +1176,13 @@
 }
 
 /* Play a friend (D-67): the times, three to a row and all one size, then a time of their own. */
+/* Each player's time (D-67): the same buttons in the Play a friend dialog and the online invite. */
+.time-picker {
+  display: grid;
+  gap: 16px;
+  justify-self: stretch;
+}
+
 .time-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1766,6 +1773,12 @@ button.welcome-card {
     grid-template-columns: minmax(0, 600px) minmax(0, 1fr);
     align-items: start;
   }
+}
+
+/* The opponent's bar above the board, yours below, each with its clock in a timed game (D-67). */
+.online__board {
+  display: grid;
+  gap: 6px;
 }
 
 .online__panel {

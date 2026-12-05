@@ -16,7 +16,19 @@ import {
   type RoomState,
   type Step,
 } from '../../server/src/room.ts'
-import { CLAIM_AFTER_MS, FINISHED_RETENTION_MS, IDLE_ABANDON_MS, MAX_PLY, WAITING_EXPIRY_MS, type ClientMessage, type ServerEvent } from '../../src/online/index.ts'
+import {
+  CLAIM_AFTER_MS,
+  FINISHED_RETENTION_MS,
+  FIRST_MOVE_MS,
+  IDLE_ABANDON_MS,
+  MAX_PLY,
+  WAITING_EXPIRY_MS,
+  parseServerEvent,
+  encode,
+  type ClientMessage,
+  type ServerEvent,
+  type TimeControl,
+} from '../../src/online/index.ts'
 
 const T0 = 1_800_000_000_000
 const HASH = { white: 'w'.repeat(64), black: 'b'.repeat(64) }
@@ -301,7 +313,11 @@ describe('rematch', () => {
     state = offer.state
     expect(firstEvent(send(state, 'white', { t: 'rematch-offer' }))).toMatchObject({ code: 'already-offered' })
     const accepted = send(state, 'black', { t: 'rematch-answer', accept: true }, { newGameId: 'NEXTGAME01' })
-    expect(accepted.effects.spawnRematch).toEqual({ gameId: 'NEXTGAME01', tokenHash: { white: HASH.black, black: HASH.white } })
+    expect(accepted.effects.spawnRematch).toEqual({
+      gameId: 'NEXTGAME01',
+      tokenHash: { white: HASH.black, black: HASH.white },
+      timeControl: null,
+    })
     expect(accepted.effects.events.map((o) => [o.to, 'next' in o.event ? o.event.next : undefined])).toEqual([
       ['white', { gameId: 'NEXTGAME01', you: 'black' }],
       ['black', { gameId: 'NEXTGAME01', you: 'white' }],
@@ -409,5 +425,96 @@ describe('storage', () => {
     expect(state.engine).toBeNull()
     expect(state.result).toEqual({ winner: 'white', reason: 'royal-slaughter' })
     expect(() => fromRow({ ...toRow(activeRoom()), current_fen: 'garbage' }, [])).toThrow(/invalid/)
+  })
+})
+
+describe('clocks (§10, D-67)', () => {
+  const TEN_FIVE: TimeControl = { minutes: 10, increment: 5 }
+  /** A timed game, White to make the first move; both connected. */
+  function timedRoom(control: TimeControl = TEN_FIVE): RoomState {
+    let state = createRoom({ id: '7KQ2MX9FTA', creatorColor: 'white', creatorTokenHash: HASH.white, now: T0, timeControl: control }).state
+    const joined = join(state, { joinNonce: 'n'.repeat(16), tokenHash: HASH.black, now: T0 + 500 })
+    if (!joined.ok) throw new Error('join failed')
+    state = seatConnected(seatConnected(joined.step.state, 'white', T0 + 600).state, 'black', T0 + 700).state
+    return state
+  }
+  const moveAt = (state: RoomState, uci: string, now: number): Step =>
+    send(state, state.moves.length % 2 === 0 ? 'white' : 'black', { t: 'move', ply: state.moves.length, uci, mid: mid() }, { now })
+
+  it('keeps no clock unless the one who invited chose a time', () => {
+    expect(activeRoom().clock).toBeNull()
+    expect(stateEvent(activeRoom(), 'white', T0).clock).toBeNull()
+    expect(timedRoom().clock).toMatchObject({ control: TEN_FIVE, white: 600_000, black: 600_000, running: null })
+  })
+
+  it('charges each move from the second on, adds the seconds, and sends the clock with the move', () => {
+    let state = moveAt(timedRoom(), 'e2e4', T0 + 5_000).state
+    const reply = moveAt(state, 'e7e5', T0 + 9_000)
+    expect(firstEvent(reply)).toMatchObject({ t: 'moved', serverTime: T0 + 9_000, clock: { running: 'white', since: T0 + 9_000 } })
+    state = moveAt(reply.state, 'g1f3', T0 + 19_000).state
+    expect(state.clock).toMatchObject({ white: 595_000, black: 600_000, running: 'black', since: T0 + 19_000 })
+    // The next alarm is Black's flag.
+    expect(moveAt(state, 'b8c6', T0 + 20_000).effects.alarmAt).toBe(T0 + 20_000 + 595_000)
+  })
+
+  it('does not play a move made after the flag fell: the mover lost on time (R7)', () => {
+    const state = playMoves(timedRoom({ minutes: 1, increment: 0 }), ['e2e4', 'e7e5'])
+    const late = moveAt(state, 'g1f3', T0 + 1_000 + 60_000)
+    expect(late.state.moves).toHaveLength(2)
+    expect(late.state.result).toEqual({ winner: 'black', reason: 'timeout' })
+    expect(firstEvent(late)).toMatchObject({ t: 'ended', result: { winner: 'black', reason: 'timeout' }, clock: { white: 0, running: null } })
+  })
+
+  it('ends the game at the flag when nobody moves, from the alarm', () => {
+    const state = playMoves(timedRoom({ minutes: 1, increment: 0 }), ['e2e4', 'e7e5'])
+    const { alarmAt } = moveAt(timedRoom({ minutes: 1, increment: 0 }), 'e2e4', T0 + 1_000).effects
+    expect(alarmAt).toBe(T0 + 1_000 + FIRST_MOVE_MS)
+    expect(alarm(state, T0 + 1_000 + 59_999).state.status).toBe('active')
+    const flagged = alarm(state, T0 + 1_000 + 60_000)
+    expect(flagged.state.result).toEqual({ winner: 'black', reason: 'timeout' })
+    // Every message after the flag settles it the same way, a resignation by the other side included.
+    expect(send(state, 'black', { t: 'resign' }, { now: T0 + 70_000 }).state.result).toEqual({ winner: 'black', reason: 'timeout' })
+  })
+
+  it('aborts a timed game whose first move doesn’t come within a minute', () => {
+    const state = timedRoom()
+    // Players count the minute from the clock's `since`: the moment the friend joined.
+    expect(state.clock?.since).toBe(T0 + 500)
+    expect(alarm(state, T0 + 500 + FIRST_MOVE_MS - 1).state.status).toBe('active')
+    expect(alarm(state, T0 + 500 + FIRST_MOVE_MS).state.result).toEqual({ winner: null, reason: 'aborted' })
+    // Black has a minute after White's first move.
+    const after = moveAt(state, 'e2e4', T0 + 10_000).state
+    expect(alarm(after, T0 + 10_000 + FIRST_MOVE_MS).state.result).toEqual({ winner: null, reason: 'aborted' })
+    // An untimed game waits as before.
+    expect(alarm(activeRoom(), T0 + 500 + FIRST_MOVE_MS).state.status).toBe('active')
+  })
+
+  it('stops the clock when the game ends, and plays the rematch at the same time', () => {
+    const state = playMoves(timedRoom(), ['e2e4', 'e7e5'])
+    const resigned = send(state, 'white', { t: 'resign' }, { now: T0 + 31_000 })
+    expect(resigned.state.clock).toMatchObject({ white: 570_000, running: null })
+    let finished = resigned.state
+    finished = send(finished, 'white', { t: 'rematch-offer' }, { now: T0 + 32_000 }).state
+    const accepted = send(finished, 'black', { t: 'rematch-answer', accept: true }, { now: T0 + 33_000, newGameId: 'NEXTGAME01' })
+    expect(accepted.effects.spawnRematch?.timeControl).toEqual(TEN_FIVE)
+    const rematch = createRematchRoom({ id: 'NEXTGAME01', tokenHash: HASH, creatorColor: 'black', now: T0, timeControl: TEN_FIVE })
+    expect(rematch.state.clock).toMatchObject({ control: TEN_FIVE, white: 600_000, black: 600_000 })
+  })
+
+  it('stores the clock and reads it back; rooms from before clocks are untimed', () => {
+    const state = moveAt(playMoves(timedRoom(), ['e2e4', 'e7e5']), 'g1f3', T0 + 19_000).state
+    const row = toRow(state)
+    expect(fromRow(row, state.moves).clock).toEqual(state.clock)
+    expect(fromRow({ ...row, clock: null }, state.moves).clock).toBeNull()
+    // A row read before schema 2 has no clock column at all.
+    const before = Object.fromEntries(Object.entries(row).filter(([column]) => column !== 'clock')) as unknown as typeof row
+    expect(fromRow(before, state.moves).clock).toBeNull()
+    expect(fromRow({ ...row, clock: '{"broken"' }, state.moves).clock).toBeNull()
+  })
+
+  it('sends clocks the client can read', () => {
+    const state = moveAt(playMoves(timedRoom(), ['e2e4', 'e7e5']), 'g1f3', T0 + 19_000).state
+    const parsed = parseServerEvent(encode(stateEvent(state, 'black', T0 + 20_000)))
+    expect(parsed.ok && parsed.event?.t === 'state' ? parsed.event.clock : 'unreadable').toEqual(state.clock)
   })
 })

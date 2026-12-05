@@ -3,14 +3,28 @@ import { analyze, currentPosition, importGame, type GameRecord } from '../engine
 import { Board } from '../components/Board.tsx'
 import { Footer, TopBar } from '../components/Chrome.tsx'
 import { Modal } from '../components/Modal.tsx'
+import { PlayerBar } from '../components/PlayerBar.tsx'
 import { PromotionDialog } from '../components/PromotionDialog.tsx'
 import { RulesSummary } from '../components/RulesSummary.tsx'
 import { MoveList } from '../components/SidePanel.tsx'
 import { ThemeDialog } from '../components/ThemeDialog.tsx'
+import { TimeChoice } from '../components/TimeChoice.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
-import { formatGameId, normalizeGameId, opponentOf, type ColorChoice, type Result, type Seat } from '../online/index.ts'
+import {
+  FIRST_MOVE_MS,
+  formatGameId,
+  normalizeGameId,
+  opponentOf,
+  type ColorChoice,
+  type Result,
+  type Seat,
+  type TimeControl,
+} from '../online/index.ts'
 import { useAppearance } from './appearance.ts'
 import { createState } from './gameState.ts'
+import { materialLead, spoilsOf } from './material.ts'
+import { DEFAULT_TIME_CONTROL, loadTimeControl, saveTimeControl } from './storage.ts'
+import { spokenControl } from './timeText.ts'
 import { createGame, gameInfo, joinGame, loadSeat, onlineAvailable, pruneSeats, saveSeat, type GameInfo, type SeatGrant } from './online/api.ts'
 import { OFFER_COMPUTER_AFTER_MS, finishAgainstComputer } from './online/handoff.ts'
 import { resultText } from './online/text.ts'
@@ -27,7 +41,7 @@ const RECONNECT_NOTICE_AFTER_MS = 2_000
 type Screen =
   | { readonly kind: 'home' }
   | { readonly kind: 'loading'; readonly gameId: string }
-  | { readonly kind: 'invited'; readonly gameId: string; readonly seat: Seat }
+  | { readonly kind: 'invited'; readonly gameId: string; readonly seat: Seat; readonly time: TimeControl | null }
   | { readonly kind: 'playing'; readonly grant: SeatGrant }
   | { readonly kind: 'others'; readonly gameId: string }
   | { readonly kind: 'viewing'; readonly gameId: string; readonly game: GameRecord; readonly result: Result | null }
@@ -98,6 +112,7 @@ export function OnlineApp() {
         <InvitedScreen
           gameId={screen.gameId}
           seat={screen.seat}
+          time={screen.time}
           onJoined={(grant) => setScreen({ kind: 'playing', grant })}
           onGone={(next) => setScreen(next)}
         />
@@ -132,7 +147,7 @@ export function OnlineApp() {
 }
 
 function screenFor(gameId: string, info: GameInfo): Screen {
-  if (info.status === 'waiting') return { kind: 'invited', gameId, seat: opponentOf(info.creatorColor) }
+  if (info.status === 'waiting') return { kind: 'invited', gameId, seat: opponentOf(info.creatorColor), time: info.time ?? null }
   if (info.status === 'active') return { kind: 'others', gameId }
   const loaded = importGame(JSON.stringify({ format: 'mean-chess-game', version: 1, rules: '0.1', start: info.game.start, moves: info.game.moves, result: null }))
   return loaded.ok ? { kind: 'viewing', gameId, game: loaded.game, result: info.result } : { kind: 'missing' }
@@ -213,6 +228,9 @@ function FullScreen({ reopensAt }: { readonly reopensAt: number | null }) {
 
 function HomeScreen({ onPlaying, onFull }: { readonly onPlaying: (grant: SeatGrant) => void; readonly onFull: (reopensAt: number | null) => void }) {
   const [color, setColor] = useState<ColorChoice>('random')
+  // Each player's time, chosen by the one who invites (D-67); the same choice as on one device.
+  const [initialTime] = useState(() => loadTimeControl() ?? DEFAULT_TIME_CONTROL)
+  const [time, setTime] = useState(initialTime)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -220,9 +238,10 @@ function HomeScreen({ onPlaying, onFull }: { readonly onPlaying: (grant: SeatGra
   async function create(): Promise<void> {
     setBusy(true)
     setError(null)
-    const answer = await createGame(color)
+    const answer = await createGame(color, time)
     setBusy(false)
     if (answer.ok) {
+      saveTimeControl(time)
       saveSeat(answer.value)
       showGame(answer.value.gameId)
       onPlaying(answer.value)
@@ -244,6 +263,7 @@ function HomeScreen({ onPlaying, onFull }: { readonly onPlaying: (grant: SeatGra
         <h2 id="create-title" className="section-title">
           Create a game
         </h2>
+        <TimeChoice initial={initialTime} onChange={setTime} />
         <fieldset className="choice">
           <legend>You play</legend>
           {(['white', 'black', 'random'] as const).map((option) => (
@@ -291,11 +311,14 @@ function HomeScreen({ onPlaying, onFull }: { readonly onPlaying: (grant: SeatGra
 function InvitedScreen({
   gameId,
   seat,
+  time,
   onJoined,
   onGone,
 }: {
   readonly gameId: string
   readonly seat: Seat
+  /** Each player's time, chosen by the one who invited; null for a game without a clock. */
+  readonly time: TimeControl | null
   readonly onJoined: (grant: SeatGrant) => void
   readonly onGone: (screen: Screen) => void
 }) {
@@ -322,7 +345,11 @@ function InvitedScreen({
     <section className="online__invited">
       <p className="hero__eyebrow">Game {formatGameId(gameId)}</p>
       <h1 className="hero__title">You've been challenged to Mean Chess</h1>
-      <p className="hero__lede">You'll play {seatName(seat)}. Mean Chess is chess where kings can kill kings, and a trapped king can eat its own army to survive.</p>
+      <p className="hero__lede">
+        You'll play {seatName(seat)}
+        {time ? `, ${spokenControl(time)}` : ''}. Mean Chess is chess where kings can kill kings, and a trapped king can
+        eat its own army to survive.
+      </p>
       <div className="row">
         <button type="button" className="button button--primary" disabled={busy} onClick={() => void join()}>
           {busy ? 'Joining…' : 'Join game'}
@@ -376,6 +403,12 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
   const { state, meta, you } = online
   const position = currentPosition(state.game)
   const analysis = useMemo(() => analyze(position), [position])
+  const spoils = useMemo(() => spoilsOf(state.game), [state.game])
+  // The server's clock, read by this device's time: the display is cosmetic, the server decides (§10).
+  const clock = useMemo(
+    () => (meta.clock ? { ...meta.clock, since: meta.clock.since - meta.clockOffset } : null),
+    [meta.clock, meta.clockOffset],
+  )
   const [confirmResign, setConfirmResign] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [copied, setCopied] = useState(false)
@@ -409,7 +442,10 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
   if (meta.status === 'waiting' || meta.status === null) {
     return (
       <section className="online__waiting">
-        <p className="hero__eyebrow">You play {seatName(you)}</p>
+        <p className="hero__eyebrow">
+          You play {seatName(you)}
+          {meta.clock && ` · ${spokenControl(meta.clock.control)}`}
+        </p>
         <h1 className="hero__title">Send this link to your friend</h1>
         <div className="online__link">
           <input readOnly value={link} aria-label="Invite link" onFocus={(event) => event.target.select()} />
@@ -446,9 +482,27 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
   const claimIn = meta.claimableAt === null ? null : Math.max(0, Math.ceil((meta.claimableAt - (now + meta.clockOffset)) / 1_000))
   const lostSince = online.reconnectingSince
   const offerComputer = !finished && lostSince !== null && now - Math.max(lostSince, keptWaitingAt) >= OFFER_COMPUTER_AFTER_MS
+  // A timed game is cancelled if a first move doesn't come within a minute (§10).
+  const firstMoveLeft = meta.clock ? meta.clock.since + FIRST_MOVE_MS - (now + meta.clockOffset) : 0
+  const firstMoveIn =
+    meta.status === 'active' && meta.clock && meta.clock.ply < 2
+      ? Math.ceil(Math.min(FIRST_MOVE_MS, Math.max(0, firstMoveLeft)) / 1_000)
+      : null
+  const bar = (color: Seat, place: 'top' | 'bottom') => (
+    <PlayerBar
+      color={color}
+      place={place}
+      name={color === you ? 'You' : 'Opponent'}
+      spoils={spoils[color]}
+      lead={materialLead(position, color)}
+      toMove={!finished && position.sideToMove === color}
+      clock={clock}
+    />
+  )
   return (
     <section className="online__game">
       <div className="online__board">
+        {bar(opponent, 'top')}
         <Board
           position={position}
           analysis={analysis}
@@ -461,6 +515,7 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
           onSquare={online.onSquare}
           onDeselect={online.onDeselect}
         />
+        {bar(you, 'bottom')}
       </div>
       <aside className="online__panel card" aria-label="Game status">
         <p className="hero__eyebrow">
@@ -469,6 +524,13 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
         <p className="online__status" role="status">
           {finished && meta.result ? resultText(meta.result, you) : yourTurn ? (online.pending ? 'Sending your move…' : 'Your move') : 'Their move'}
         </p>
+        {firstMoveIn !== null && (
+          <p className="muted">
+            {yourTurn
+              ? `Make your first move within ${String(firstMoveIn)} s, or the game is cancelled.`
+              : `If they don't make their first move within ${String(firstMoveIn)} s, the game is cancelled.`}
+          </p>
+        )}
         {online.connection === 'reconnecting' && !offerComputer && lostSince !== null && now - lostSince >= RECONNECT_NOTICE_AFTER_MS && (
           <div className="banner banner--hint">
             <span>Reconnecting…</span>
