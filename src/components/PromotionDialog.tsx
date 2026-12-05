@@ -11,15 +11,18 @@ const CHOICES: readonly { readonly type: PromotionType; readonly name: string; r
 
 export function PromotionDialog({
   color,
+  across = false,
   onChoose,
   onCancel,
 }: {
   readonly color: Color
+  /** Promoting for the player across the table (face to face, D-66): the choice faces them. */
+  readonly across?: boolean
   readonly onChoose: (type: PromotionType) => void
   readonly onCancel: () => void
 }) {
   return (
-    <Modal title="Promote the pawn" onClose={onCancel}>
+    <Modal title="Promote the pawn" onClose={onCancel} across={across}>
       <div className="promotion-choices">
         {CHOICES.map(({ type, name, note }) => (
           <button key={type} type="button" className="promotion-choice" onClick={() => onChoose(type)}>

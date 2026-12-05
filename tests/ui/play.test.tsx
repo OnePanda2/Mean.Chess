@@ -197,8 +197,8 @@ describe('the play page', () => {
   })
 
   it('shows each player above and below the board, with the pieces they took (D-59)', async () => {
-    // The board stays where it is between moves (D-65), so only Flip board turns it here.
-    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ turnBoard: false }))
+    // Side by side the board stays where it is between moves (D-66), so only Flip board turns it here.
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'side' }))
     const user = userEvent.setup()
     render(<PlayApp />)
     // White plays from the bottom; the side to move is marked.
@@ -233,8 +233,8 @@ describe('the play page', () => {
     expect(bars()).toEqual(['White, to move', 'Black'])
   })
 
-  it('keeps the board still when turning is off in the Themes dialog (D-65)', async () => {
-    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ turnBoard: false }))
+  it('keeps the board still for players side by side, chosen in the Themes dialog (D-66)', async () => {
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'side' }))
     const user = userEvent.setup()
     const first = render(<PlayApp />)
     await user.click(square('e2'))
@@ -242,15 +242,65 @@ describe('the play page', () => {
     await pause(900)
     expect(bars()).toEqual(['Black, to move', 'White'])
     expect(document.querySelector('.board--turning')).toBeNull()
-    // Switched back on, it faces the player to move at once.
+    // Switched to Pass and play, it faces the player to move at once.
     await user.click(screen.getByRole('button', { name: /Theme/ }))
-    await user.click(screen.getByRole('checkbox', { name: 'Turn the board for each player' }))
+    await user.click(screen.getByRole('radio', { name: /^Pass and play/ }))
     expect(bars()).toEqual(['White', 'Black, to move'])
     first.unmount()
 
     // A game reopened with Black to move opens facing Black.
     render(<PlayApp />)
     expect(bars()).toEqual(['White', 'Black, to move'])
+  })
+
+  it('face to face, turns the far player’s pieces and bar round, and the board stays still (D-66)', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    // Chosen in New game, under A friend, and remembered.
+    await user.click(screen.getByRole('button', { name: 'New game' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'New game' }))
+    expect(dialog.getByRole('radio', { name: /^Pass and play/ })).toHaveProperty('checked', true)
+    await user.click(dialog.getByRole('radio', { name: /^Face to face/ }))
+    await user.click(dialog.getByRole('button', { name: 'Start game' }))
+    const appearance = JSON.parse(window.localStorage.getItem('mean-chess:appearance:v1') ?? '{}') as object
+    expect(appearance).toHaveProperty('seating', 'face')
+    // Black sits across the table: Black's sixteen pieces and Black's bar face them.
+    const across = document.querySelectorAll('.board__piece--across')
+    expect(across).toHaveLength(16)
+    expect([...across].every((piece) => piece.querySelector('.piece-image--black'))).toBe(true)
+    expect(document.querySelector('.player-bar--top')?.classList).toContain('player-bar--across')
+    expect(document.querySelector('.player-bar--bottom')?.classList).not.toContain('player-bar--across')
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    await pause(900)
+    expect(bars()).toEqual(['Black, to move', 'White'])
+    expect(document.querySelector('.board--turning')).toBeNull()
+    // Against the computer nothing is turned round.
+    await user.click(screen.getByRole('button', { name: 'New game' }))
+    await user.click(screen.getByRole('radio', { name: /^The computer/ }))
+    expect(screen.queryByRole('radio', { name: /^Face to face/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Start game' }))
+    expect(document.querySelector('.board__piece--across, .player-bar--across')).toBeNull()
+  })
+
+  it('face to face, the promotion choice faces the player across the table (D-66)', async () => {
+    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'face' }))
+    resumeFrom('4k3/8/8/8/8/8/p7/4K3 b - - 0 1')
+    const user = userEvent.setup()
+    const first = render(<PlayApp />)
+    await user.click(square('a2'))
+    await user.click(square('a1'))
+    screen.getByRole('dialog', { name: 'Promote the pawn' })
+    expect(document.querySelector('.modal-backdrop')?.classList).toContain('modal-backdrop--across')
+    first.unmount()
+
+    // White promoting, near the bottom of the board, reads it the right way up.
+    resumeFrom('4k3/P7/8/8/8/8/8/4K3 w - - 0 1')
+    render(<PlayApp />)
+    await user.click(square('a7'))
+    await user.click(square('a8'))
+    screen.getByRole('dialog', { name: 'Promote the pawn' })
+    expect(document.querySelector('.modal-backdrop')?.classList).not.toContain('modal-backdrop--across')
   })
 
   it("marks in red the pieces a player's own king ate", async () => {

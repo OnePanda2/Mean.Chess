@@ -43,6 +43,8 @@ export interface PlayerBarProps {
   readonly thinking?: boolean
   /** What the computer just said (D-60), with a key that changes with each new line. */
   readonly speech?: { readonly key: number; readonly text: string } | null
+  /** The player across the table (face to face, D-66): the bar is turned round to face them. */
+  readonly across?: boolean
 }
 
 /**
@@ -59,6 +61,7 @@ export function PlayerBar({
   toMove,
   thinking = false,
   speech = null,
+  across = false,
 }: PlayerBarProps) {
   const avatar: Piece = { id: `avatar-${color}`, color, type: 'king' }
   const summary = [
@@ -71,7 +74,9 @@ export function PlayerBar({
   return (
     <div
       role="group"
-      className={`player-bar player-bar--${place}${toMove ? ' player-bar--to-move' : ''}`}
+      className={['player-bar', `player-bar--${place}`, toMove ? 'player-bar--to-move' : '', across ? 'player-bar--across' : '']
+        .filter(Boolean)
+        .join(' ')}
       aria-label={`${name === sideName(color) ? name : `${name}, ${sideName(color)}`}${thinking ? ', thinking' : toMove ? ', to move' : ''}`}
     >
       <span className={`player-bar__avatar player-bar__avatar--${color}`} aria-hidden="true">

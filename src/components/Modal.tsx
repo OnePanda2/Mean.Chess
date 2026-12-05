@@ -5,13 +5,15 @@ export interface ModalProps {
   readonly onClose: () => void
   readonly children: ReactNode
   readonly wide?: boolean
+  /** For the player across the table (face to face, D-66): the whole dialog is turned round. */
+  readonly across?: boolean
 }
 
 /**
  * Accessible modal: labelled dialog, focus moves in on open and returns on close, Escape and the
  * backdrop close it, Tab stays inside.
  */
-export function Modal({ title, onClose, children, wide = false }: ModalProps) {
+export function Modal({ title, onClose, children, wide = false, across = false }: ModalProps) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
 
@@ -44,7 +46,7 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${across ? ' modal-backdrop--across' : ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}

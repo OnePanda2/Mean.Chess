@@ -5,6 +5,15 @@ import { DEFAULT_THEME, applyTheme, isThemeId, type ThemeId } from './themes.ts'
 /** Must match the inline script in index.html and rules/index.html. */
 export const APPEARANCE_KEY = 'mean-chess:appearance:v1'
 
+/**
+ * How two players share one device (D-65, D-66): passing it, so the board turns to whoever moves
+ * next; face to face across it, so the far player's pieces and bar are turned to face them; or side
+ * by side, with the board left as it is.
+ */
+export type Seating = 'pass' | 'face' | 'side'
+
+const SEATINGS: readonly Seating[] = ['pass', 'face', 'side']
+
 export interface Appearance {
   readonly theme: ThemeId
   /** Slide pieces and animate captures. Reduced-motion system settings still win. */
@@ -15,8 +24,8 @@ export interface Appearance {
   readonly vibration: boolean
   /** The computer says a few words now and then, in a bubble by its bar (D-60). */
   readonly chatter: boolean
-  /** Two players on one device: the board turns to face whoever moves next (D-65). */
-  readonly turnBoard: boolean
+  /** Two players on one device: how they sit (D-66). */
+  readonly seating: Seating
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -25,7 +34,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   sound: IN_APP,
   vibration: true,
   chatter: true,
-  turnBoard: true,
+  seating: 'pass',
 }
 
 export function loadAppearance(): Appearance {
@@ -39,7 +48,9 @@ export function loadAppearance(): Appearance {
       sound: typeof record.sound === 'boolean' ? record.sound : DEFAULT_APPEARANCE.sound,
       vibration: record.vibration !== false,
       chatter: record.chatter !== false,
-      turnBoard: record.turnBoard !== false,
+      // The first test build had an on/off switch for turning the board (D-65).
+      seating:
+        SEATINGS.find((seating) => seating === record.seating) ?? (record.turnBoard === false ? 'side' : 'pass'),
     }
   } catch {
     return DEFAULT_APPEARANCE

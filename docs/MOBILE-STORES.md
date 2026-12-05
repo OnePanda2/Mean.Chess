@@ -296,8 +296,9 @@ Contents, in plain language:
 > • Tutorial: home → "Tutorial" → "I know how chess works". 16 interactive lessons, each solved on
 > the board.
 > • Play the computer: home → "Play" → "Play the computer" → choose a level → "Start game".
-> • Two players on one phone: home → "Play" → "Play a friend here" → "Start game". After each move
-> the board turns to face the player whose turn it is.
+> • Two players on one phone: home → "Play" → "Play a friend here" → choose "Pass and play" (the
+> board turns to the player whose turn it is) or "Face to face" (the phone lies flat between you and
+> the far player's pieces face them) → "Start game".
 > • A Royal Slaughter in one move: open Scenarios → "Royal Slaughter" → "King, pawn, king" → tap
 > the white king on e1, then e3.
 > • Royal Cannibalism (Fool's mate fails): Tutorial lesson 1.

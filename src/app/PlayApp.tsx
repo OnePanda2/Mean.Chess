@@ -38,7 +38,7 @@ import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
 import { BulbIcon, ChevronIcon, FlagIcon, MenuIcon, PlusIcon, UndoIcon } from '../components/Icons.tsx'
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
-import { useAppearance } from './appearance.ts'
+import { useAppearance, type Seating } from './appearance.ts'
 import { endEvent, lineFor, moveEvent, type ChatterEvent } from './chatter.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
 import { setBackHandler } from '../platform/index.ts'
@@ -230,9 +230,11 @@ export function PlayApp() {
   const suggestion = hintAsk !== null && hintAsk.game === game ? hintAsk.move : null
   const yourTurn = opponent.kind === 'computer' && position.sideToMove === opponent.human
   const canHint = yourTurn && !over && !thinking && !hinting && suggestion === null
-  // Two players on one device (D-65): the board turns to face whoever moves next. Not for scenarios,
-  // which one person explores from a fixed side.
-  const facing = appearance.turnBoard && opponent.kind === 'friend' && state.scenario === null
+  // Two players on one device (D-65, D-66). Passing it, the board turns to face whoever moves next;
+  // face to face, the far player's pieces and bar face them. Not for scenarios, which one person
+  // explores from a fixed side.
+  const sharing = opponent.kind === 'friend' && state.scenario === null
+  const facing = sharing && appearance.seating === 'pass'
   const [facingSide, setFacingSide] = useState<Color>(position.sideToMove)
   // Without turning, or for a new game, it keeps up at once; after a move it waits (the effect below).
   if (facingSide !== position.sideToMove && (!facing || game.moves.length === 0)) setFacingSide(position.sideToMove)
@@ -484,7 +486,8 @@ export function PlayApp() {
     showBoard()
   }
 
-  function start(next: Opponent): void {
+  function start(next: Opponent, seating: Seating = appearance.seating): void {
+    if (seating !== appearance.seating) setAppearance({ ...appearance, seating })
     settleSkill()
     // In the app, starting over after a finished game is the only moment a full-screen ad may show.
     if (game.outcome !== null) newGameAfterFinished()
@@ -570,6 +573,8 @@ export function PlayApp() {
 
   const topColor: Color = flipped ? 'white' : 'black'
   const bottomColor: Color = flipped ? 'black' : 'white'
+  // Face to face (D-66): the side at the top of the board is the player across the table.
+  const across: Color | null = sharing && appearance.seating === 'face' ? topColor : null
   const thinkingColor = thinking ? computerColor(opponent) : null
   const bar = (color: Color, place: 'top' | 'bottom') => {
     const { name, detail } = seat(color, opponent)
@@ -584,6 +589,7 @@ export function PlayApp() {
         toMove={!over && position.sideToMove === color}
         thinking={thinkingColor === color}
         speech={appearance.chatter && color === computerColor(opponent) ? speech : null}
+        across={color === across}
       />
     )
   }
@@ -605,6 +611,7 @@ export function PlayApp() {
                   selected={history.live ? state.selected : null}
                   lastMove={history.lastMove}
                   flipped={flipped}
+                  across={across}
                   interactive={history.live && !over && !thinking && !hinting}
                   transition={history.transition}
                   animate={appearance.animations}
@@ -815,6 +822,7 @@ export function PlayApp() {
       {state.promotion && (
         <PromotionDialog
           color={position.sideToMove}
+          across={position.sideToMove === across}
           onChoose={(piece) => dispatch({ type: 'promote', piece })}
           onCancel={() => dispatch({ type: 'cancel-promotion' })}
         />
@@ -836,6 +844,7 @@ export function PlayApp() {
           initial={newGameChoice}
           autoLevel={settled.level}
           replacing={game.moves.length > 0 && !over}
+          seating={appearance.seating}
           onStart={start}
           onClose={() => setDialog('none')}
         />

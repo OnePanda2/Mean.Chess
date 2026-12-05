@@ -53,8 +53,17 @@ describe('themes', () => {
       sound: false,
       vibration: true,
       chatter: true,
-      turnBoard: true,
+      seating: 'pass',
     })
+  })
+
+  it('remembers how two players on one device sit, and reads the first test build’s switch (D-66)', () => {
+    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ seating: 'face' }))
+    expect(loadAppearance().seating).toBe('face')
+    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ seating: 'upside-down' }))
+    expect(loadAppearance().seating).toBe('pass')
+    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ turnBoard: false }))
+    expect(loadAppearance().seating).toBe('side')
   })
 
   it('switches the page theme, swaps in pixel pieces and remembers the choice', async () => {

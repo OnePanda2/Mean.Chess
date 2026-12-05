@@ -7,6 +7,7 @@ import {
   rankOf,
   squareAt,
   squareName,
+  type Color,
   type Explanation,
   type Move,
   type Piece,
@@ -189,6 +190,8 @@ export interface BoardProps {
   readonly ending?: BoardEnding | null
   /** The move a hint suggests: its two squares are marked (D-60). */
   readonly suggestion?: { readonly from: Square; readonly to: Square } | null
+  /** Face to face (D-66): this side's pieces are drawn upside down, for the player across the table. */
+  readonly across?: Color | null
 }
 
 /**
@@ -235,6 +238,7 @@ export function Board({
   onHint,
   ending = null,
   suggestion = null,
+  across = null,
 }: BoardProps) {
   const { board, sideToMove } = position
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -383,6 +387,7 @@ export function Board({
             className={[
               'board__ghost',
               `board__ghost--${ghost.variant}`,
+              ghost.piece.color === across ? 'board__ghost--across' : '',
               motion.slaughterer && ghost.variant === 'royal' ? 'board__ghost--after-slice' : '',
             ]
               .filter(Boolean)
@@ -401,6 +406,7 @@ export function Board({
         {pieces.map(({ piece, sq }) => {
           const classes = [
             'board__piece',
+            piece.color === across ? 'board__piece--across' : '',
             motion.appear.has(piece.id) ? 'board__piece--appear' : '',
             motion.promoted === piece.id ? 'board__piece--promoted' : '',
             motion.slaughterer === piece.id ? 'board__piece--after-slice' : '',

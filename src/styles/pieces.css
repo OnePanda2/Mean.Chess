@@ -668,6 +668,18 @@
   }
 }
 
+/*
+ * Face to face (D-66): the device lies flat between two players. The pieces of the player across the
+ * table, their bar and their promotion choice are turned round to face them. The rotate property
+ * leaves each piece's own movement (its transform) alone, so pieces still slide and fall as before.
+ */
+.board__piece--across .board__art,
+.board__ghost--across > *,
+.player-bar--across,
+.modal-backdrop--across {
+  rotate: 180deg;
+}
+
 /* Movement switched off in the Themes dialog: everything snaps into place. */
 .board--still .board__piece {
   transition: none;

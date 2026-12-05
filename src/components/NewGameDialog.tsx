@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { LEVELS, type Level } from '../ai/levels.ts'
+import type { Seating } from '../app/appearance.ts'
 import { FRIEND, LEVEL_TEXT, type Opponent } from '../app/opponent.ts'
 import type { Color } from '../engine/index.ts'
 import { Modal } from './Modal.tsx'
+import { SeatingChoice } from './SeatingChoice.tsx'
 
 type Side = Color | 'random'
 
@@ -12,11 +14,15 @@ const SIDES: readonly { readonly value: Side; readonly label: string }[] = [
   { value: 'random', label: 'Random' },
 ]
 
-/** Choose who to play: a friend on this device, or the computer at a level and side. */
+/**
+ * Choose who to play: a friend on this device (and how the two of you sit, D-66), or the computer at
+ * a level and side.
+ */
 export function NewGameDialog({
   initial,
   autoLevel,
   replacing,
+  seating: initialSeating,
   onStart,
   onClose,
 }: {
@@ -26,7 +32,9 @@ export function NewGameDialog({
   readonly autoLevel: Level
   /** A game is in progress and will be replaced. */
   readonly replacing: boolean
-  readonly onStart: (opponent: Opponent) => void
+  /** How two players on one device sat last time. */
+  readonly seating: Seating
+  readonly onStart: (opponent: Opponent, seating: Seating) => void
   readonly onClose: () => void
 }) {
   const [kind, setKind] = useState<Opponent['kind']>(initial.kind)
@@ -35,6 +43,7 @@ export function NewGameDialog({
     initial.kind === 'computer' && initial.auto !== true ? initial.level : 'auto',
   )
   const [side, setSide] = useState<Side>(initial.kind === 'computer' ? initial.human : 'white')
+  const [seating, setSeating] = useState(initialSeating)
 
   return (
     <Modal title="New game" onClose={onClose}>
@@ -43,12 +52,13 @@ export function NewGameDialog({
         onSubmit={(event) => {
           event.preventDefault()
           if (kind === 'friend') {
-            onStart(FRIEND)
+            onStart(FRIEND, seating)
             return
           }
           const human: Color = side === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : side
           onStart(
             level === 'auto' ? { kind: 'computer', level: autoLevel, human, auto: true } : { kind: 'computer', level, human },
+            seating,
           )
         }}
       >
@@ -69,6 +79,8 @@ export function NewGameDialog({
             </span>
           </label>
         </fieldset>
+
+        {kind === 'friend' && <SeatingChoice value={seating} onChange={setSeating} />}
 
         {kind === 'computer' && (
           <>

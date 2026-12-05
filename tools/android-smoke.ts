@@ -489,7 +489,7 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   return `home; "${asked}", closed by back on ${await pathOf()}; Play offers ${offered}`
 })
 
-await step('a friend on this device: the board turns to face whoever moves next (D-65)', async () => {
+await step('a friend on this device: the board turns, or faces across the table (D-65, D-66)', async () => {
   await choosePlay()
   await follow('[role="dialog"] a', 'Play a friend here', '/play/index.html')
   await waitFor('the New game dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Start game')`)) ? true : null))
@@ -505,6 +505,23 @@ await step('a friend on this device: the board turns to face whoever moves next 
   await shot('03h-friend-black-to-move')
   await move('e7', 'e5')
   await waitFor('the board to turn back for White', async () => ((await bars()) === 'Black / White, to move' ? true : null), 10_000)
+  // Face to face (D-66), chosen in New game: Black's pieces and bar face across the table; no turning.
+  await navigate('/play/index.html?new=friend', '/play/index.html')
+  await waitFor('the New game dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Face to face')`)) ? true : null))
+  await click('label.choice__option', 'Face to face')
+  await click('button[type=submit]', 'Start game')
+  await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  await move('e2', 'e4')
+  await sleep(1_500)
+  const table = await page().evaluate<{ across: number; bar: boolean }>(`({
+    across: document.querySelectorAll('.board__piece--across .piece-image--black').length,
+    bar: document.querySelector('.player-bar--top')?.classList.contains('player-bar--across') ?? false,
+  })`)
+  const still = await bars()
+  await shot('03i-friend-face-to-face')
+  if (table.across !== 16 || !table.bar || still !== 'Black, to move / White') {
+    throw new Error(`face to face: ${JSON.stringify(table)}, ${still}`)
+  }
   // The steps after this one expect a game against the computer, and the welcome page.
   await playComputerOpening()
   await follow('header a[aria-label="Home"]', '', '/')
@@ -512,7 +529,7 @@ await step('a friend on this device: the board turns to face whoever moves next 
     pressBack()
     await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   }
-  return `${start}; after e4 turned: ${String(turned)}; after e5 turned back`
+  return `${start}; after e4 turned: ${String(turned)}; after e5 turned back; face to face: 16 black pieces and Black's bar turned round, ${still}`
 })
 
 for (const [label, path, name] of [
