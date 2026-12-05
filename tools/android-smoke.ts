@@ -489,39 +489,49 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   return `home; "${asked}", closed by back on ${await pathOf()}; Play offers ${offered}`
 })
 
-await step('a friend on this device: the board turns, or faces across the table (D-65, D-66)', async () => {
+await step('a friend on this device: only the time, then every piece turns to face each player (D-67)', async () => {
   await choosePlay()
   await follow('[role="dialog"] a', 'Play a friend here', '/play/index.html')
-  await waitFor('the New game dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Start game')`)) ? true : null))
+  await waitFor('the Play a friend dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Custom time')`)) ? true : null))
+  // Only the time is asked: no opponent, no seating.
+  const offered = await page().evaluate<string>(`[...document.querySelectorAll('[role="dialog"] .time-choice')].map((b) => b.textContent).join(', ')`)
+  const radios = await page().evaluate<number>(`document.querySelectorAll('[role="dialog"] input[type=radio]').length`)
+  if (radios !== 0) throw new Error(`Play a friend asks ${String(radios)} more questions`)
+  await sleep(500)
+  await shot('03g-friend-time')
+  await click('[role="dialog"] .time-choice', '10 + 5')
   await click('button[type=submit]', 'Start game')
   await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
-  const bars = () => page().evaluate<string>(`[...document.querySelectorAll('.player-bar')].map((b) => b.getAttribute('aria-label')).join(' / ')`)
-  const start = await bars()
-  if (start !== 'Black / White, to move') throw new Error(`a friend game starts with ${start}`)
-  await move('e2', 'e4')
-  await shot('03g-friend-white-moved')
-  const turned = await waitFor('the board to turn for Black', async () => ((await bars()) === 'White / Black, to move' ? true : null), 10_000)
-  await sleep(1_000)
-  await shot('03h-friend-black-to-move')
-  await move('e7', 'e5')
-  await waitFor('the board to turn back for White', async () => ((await bars()) === 'Black / White, to move' ? true : null), 10_000)
-  // Face to face (D-66), chosen in New game: Black's pieces and bar face across the table; no turning.
-  await navigate('/play/index.html?new=friend', '/play/index.html')
-  await waitFor('the New game dialog', async () => ((await page().evaluate<boolean>(`document.body.textContent.includes('Face to face')`)) ? true : null))
-  await click('label.choice__option', 'Face to face')
-  await click('button[type=submit]', 'Start game')
-  await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
+  const clocks = () => page().evaluate<string>(`[...document.querySelectorAll('[role="timer"]')].map((t) => t.textContent).join(' / ')`)
+  const facing = () =>
+    page().evaluate<{ top: boolean; rotate: string; corner: string }>(`({
+      top: document.querySelector('.board')?.classList.contains('board--facing-top') ?? false,
+      rotate: getComputedStyle(document.querySelector('.board__piece .board__art')).rotate,
+      corner: document.querySelector('.board__squares button')?.getAttribute('data-square') ?? '',
+    })`)
+  const started = await clocks()
+  if (started !== '10:00 / 10:00') throw new Error(`the clocks start at ${started}`)
   await move('e2', 'e4')
   await sleep(1_500)
-  const table = await page().evaluate<{ across: number; bar: boolean }>(`({
-    across: document.querySelectorAll('.board__piece--across .piece-image--black').length,
-    bar: document.querySelector('.player-bar--top')?.classList.contains('player-bar--across') ?? false,
-  })`)
-  const still = await bars()
-  await shot('03i-friend-face-to-face')
-  if (table.across !== 16 || !table.bar || still !== 'Black, to move / White') {
-    throw new Error(`face to face: ${JSON.stringify(table)}, ${still}`)
+  // The board stays where it is; the pieces have turned round for Black, across the table.
+  const forBlack = await facing()
+  await shot('03h-friend-black-to-move')
+  if (!forBlack.top || forBlack.rotate !== '180deg' || forBlack.corner !== 'a8') {
+    throw new Error(`Black to move: ${JSON.stringify(forBlack)}`)
   }
+  await move('e7', 'e5')
+  await sleep(1_500)
+  const forWhite = await facing()
+  if (forWhite.top || !['none', '0deg'].includes(forWhite.rotate) || forWhite.corner !== 'a8') {
+    throw new Error(`White to move: ${JSON.stringify(forWhite)}`)
+  }
+  // From the second move on, the clock of the side to move runs.
+  await move('g1', 'f3')
+  const before = await clocks()
+  await sleep(1_500)
+  const after = await clocks()
+  await shot('03i-friend-clocks')
+  if (before === after) throw new Error(`the clocks stand still: ${after}`)
   // The steps after this one expect a game against the computer, and the welcome page.
   await playComputerOpening()
   await follow('header a[aria-label="Home"]', '', '/')
@@ -529,7 +539,7 @@ await step('a friend on this device: the board turns, or faces across the table 
     pressBack()
     await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   }
-  return `${start}; after e4 turned: ${String(turned)}; after e5 turned back; face to face: 16 black pieces and Black's bar turned round, ${still}`
+  return `offered ${offered}; ${started}; pieces turned for Black (${forBlack.rotate}) and back; board still at ${forWhite.corner}; clocks ${before} → ${after}`
 })
 
 for (const [label, path, name] of [

@@ -47,23 +47,7 @@ describe('themes', () => {
 
   it('ignores a stored theme it does not know', () => {
     window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ theme: 'neon', animations: false }))
-    expect(loadAppearance()).toEqual({
-      theme: 'mean',
-      animations: false,
-      sound: false,
-      vibration: true,
-      chatter: true,
-      seating: 'pass',
-    })
-  })
-
-  it('remembers how two players on one device sit, and reads the first test build’s switch (D-66)', () => {
-    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ seating: 'face' }))
-    expect(loadAppearance().seating).toBe('face')
-    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ seating: 'upside-down' }))
-    expect(loadAppearance().seating).toBe('pass')
-    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ turnBoard: false }))
-    expect(loadAppearance().seating).toBe('side')
+    expect(loadAppearance()).toEqual({ theme: 'mean', animations: false, sound: false, vibration: true, chatter: true })
   })
 
   it('switches the page theme, swaps in pixel pieces and remembers the choice', async () => {

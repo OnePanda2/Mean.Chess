@@ -9,7 +9,7 @@ import type { Color, Move, Position } from './types.ts'
 
 export type Outcome =
   | {
-      readonly kind: 'royal-capture' | 'royal-slaughter' | 'checkmate' | 'resignation'
+      readonly kind: 'royal-capture' | 'royal-slaughter' | 'checkmate' | 'resignation' | 'timeout'
       readonly winner: Color
     }
   | { readonly kind: 'stalemate' | 'threefold' | 'fifty-move' | 'agreement'; readonly winner: null }
@@ -48,11 +48,11 @@ export function play(game: GameRecord, moveOrUci: Move | string): GameRecord {
 }
 
 /**
- * Takes back the last move. If the game ended by resignation or agreement, the first undo only
+ * Takes back the last move. If the game ended by resignation, agreement or time, the first undo only
  * withdraws that ending and leaves the moves in place.
  */
 export function undo(game: GameRecord): GameRecord {
-  if (game.outcome?.kind === 'resignation' || game.outcome?.kind === 'agreement') {
+  if (game.outcome !== null && !endedByMove(game.outcome)) {
     return { ...game, outcome: outcomeOf(game.positions, game.keys, game.moves.at(-1) ?? null) }
   }
   if (game.moves.length === 0) return game
@@ -65,6 +65,17 @@ export function undo(game: GameRecord): GameRecord {
 export function resign(game: GameRecord, loser: Color): GameRecord {
   if (game.outcome) return game
   return { ...game, outcome: { kind: 'resignation', winner: opposite(loser) } }
+}
+
+/** A player's clock ran out: always a loss, as Mean Chess has no insufficient-material draws (R7). */
+export function timeOut(game: GameRecord, loser: Color): GameRecord {
+  if (game.outcome) return game
+  return { ...game, outcome: { kind: 'timeout', winner: opposite(loser) } }
+}
+
+/** Whether the last move ended the game, rather than a resignation, an agreement or a clock. */
+export function endedByMove(outcome: Outcome): boolean {
+  return outcome.kind !== 'resignation' && outcome.kind !== 'agreement' && outcome.kind !== 'timeout'
 }
 
 export function agreeDraw(game: GameRecord): GameRecord {

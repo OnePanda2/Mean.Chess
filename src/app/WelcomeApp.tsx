@@ -124,7 +124,7 @@ function PlayChoices({
         </a>
         <a className="button choice-button" href={pageHref('/play/', '?new=friend')}>
           <span className="choice-button__title">Play a friend here</span>
-          <span className="choice-button__detail">Take turns on this device</span>
+          <span className="choice-button__detail">Face to face on this device</span>
         </a>
         {unfinished && (
           <a className="button button--primary choice-button" href={pageHref('/play/')}>

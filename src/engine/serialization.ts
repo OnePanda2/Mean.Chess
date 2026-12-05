@@ -1,4 +1,4 @@
-import { agreeDraw, newGame, play, resign, type GameRecord, type Outcome } from './game.ts'
+import { agreeDraw, newGame, play, resign, timeOut, type GameRecord, type Outcome } from './game.ts'
 import { parseMeanFen, toMeanFen } from './meanFen.ts'
 import { toUci } from './notation.ts'
 import { RULES_VERSION } from './version.ts'
@@ -73,6 +73,8 @@ export function loadGame(data: unknown): LoadResult {
     if (result.kind === 'agreement') game = agreeDraw(game)
     if (result.kind === 'resignation' && result.winner === 'white') game = resign(game, 'black')
     if (result.kind === 'resignation' && result.winner === 'black') game = resign(game, 'white')
+    if (result.kind === 'timeout' && result.winner === 'white') game = timeOut(game, 'black')
+    if (result.kind === 'timeout' && result.winner === 'black') game = timeOut(game, 'white')
   }
   return { ok: true, game }
 }

@@ -423,6 +423,36 @@
   font-weight: 700;
 }
 
+/* A side's time (D-67): at the end of its bar, lit while it runs, red when nearly gone. */
+.clock {
+  flex: none;
+  margin-left: auto;
+  padding: 5px 10px;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+  min-width: 4.4em;
+}
+
+.clock--running {
+  border-color: var(--gold);
+  background: var(--square-light-bg);
+  color: var(--tray-ink);
+}
+
+.clock--low {
+  border-color: var(--royal);
+  background: var(--royal);
+  color: var(--on-royal);
+}
+
 /* What the computer says (D-60, D-61): a thought bubble rising from its king, above its bar (below
    it when the bar is under the board), so the name and the taken pieces stay in view. Two puffs
    lead from the bubble to the king. It never takes a tap: what's under it stays usable. */
@@ -1143,6 +1173,24 @@
 
 .small {
   font-size: 0.82rem;
+}
+
+/* Play a friend (D-67): the times, three to a row and all one size, then a time of their own. */
+.time-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.time-choice {
+  font-variant-numeric: tabular-nums;
+}
+
+.time-custom {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: end;
 }
 
 /* New game dialog: each choice is a card around a native radio button. */

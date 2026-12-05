@@ -125,7 +125,7 @@ describe('the welcome page', () => {
     expect(dialog.getByRole('link', { name: 'New game' }).getAttribute('href')).toBe('/play/?new=friend')
   })
 
-  it('asks nothing when there is no unfinished game, and Play offers the computer or a friend here (D-65)', async () => {
+  it('asks nothing when there is no unfinished game, and Play offers the computer or a friend here (D-65, D-67)', async () => {
     const user = userEvent.setup()
     render(<WelcomeApp />)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -134,7 +134,7 @@ describe('the welcome page', () => {
     await user.click(playButton())
     expect(offered()).toEqual([COMPUTER, FRIEND_HERE])
     const dialog = within(screen.getByRole('dialog', { name: 'Play' }))
-    expect(dialog.getByRole('link', { name: /Play a friend here/ }).textContent).toContain('Take turns on this device')
+    expect(dialog.getByRole('link', { name: /Play a friend here/ }).textContent).toContain('Face to face on this device')
   })
 
   it('shows where the player is in the tutorial', () => {

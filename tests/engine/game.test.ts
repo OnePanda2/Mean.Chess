@@ -3,11 +3,13 @@ import {
   agreeDraw,
   applyMove,
   currentPosition,
+  endedByMove,
   newGame,
   play,
   positionKey,
   resign,
   startingPosition,
+  timeOut,
   toMeanFen,
   undo,
   type GameRecord,
@@ -53,6 +55,15 @@ describe('game record', () => {
     const withdrawn = undo(drawn)
     expect(withdrawn.outcome).toBeNull()
     expect(withdrawn.moves).toHaveLength(1)
+  })
+
+  it('records a loss on time, always a loss (R7), and only for a game still going', () => {
+    const game = play(newGame(), 'e2e4')
+    const flagged = timeOut(game, 'black')
+    expect(flagged.outcome).toEqual({ kind: 'timeout', winner: 'white' })
+    expect(endedByMove(flagged.outcome ?? { kind: 'stalemate', winner: null })).toBe(false)
+    expect(timeOut(flagged, 'white')).toBe(flagged)
+    expect(timeOut(resign(game, 'white'), 'black').outcome?.kind).toBe('resignation')
   })
 })
 

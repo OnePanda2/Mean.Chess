@@ -326,8 +326,10 @@ handling, and interaction with disconnects. v0.3's job is reliable complete game
 But clocks must come **before** any public lobby (v0.5): strangers without clocks can stall forever.
 
 v0.4 semantics, so that v0.3's data model leaves room:
-- **Time controls:** none (as v0.3), or Fischer increment. Presets: 3+2, 5+3, 10+5, 15+10, 30+0, plus
-  custom (1–60 minutes, 0–30 s increment). Correspondence (days per move) comes later.
+- **Time controls:** none (as v0.3), or Fischer increment. Presets (the same as two friends on one
+  device get, D-67): 5, 10, 15, 20, 30 and 60 minutes, and 2+1, 3+2, 5+3, 10+5, 15+10, 30+20, plus
+  custom (1–60 minutes, 0–30 s increment). Correspondence (days per move) comes later. The clock
+  arithmetic is shared with games on one device: `src/online/clock.ts`, pure, given `now`.
 - **Authority:** the server stores each side's remaining milliseconds and `turnStartedAt`. When a move
   arrives:
   1. `elapsed = now − turnStartedAt`;

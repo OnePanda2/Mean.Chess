@@ -8,6 +8,7 @@ import {
   play,
   resign,
   saveGame,
+  timeOut,
   toMeanFen,
   toUci,
   type GameRecord,
@@ -52,6 +53,8 @@ describe('saved games (docs/BLUEPRINT.md §4.6)', () => {
     const game = play(newGame(), 'e2e4')
     expect(loaded(exportGame(resign(game, 'black'))).outcome).toEqual({ kind: 'resignation', winner: 'white' })
     expect(loaded(exportGame(agreeDraw(game))).outcome).toEqual({ kind: 'agreement', winner: null })
+    expect(loaded(exportGame(timeOut(game, 'black'))).outcome).toEqual({ kind: 'timeout', winner: 'white' })
+    expect(loaded(exportGame(timeOut(game, 'white'))).outcome).toEqual({ kind: 'timeout', winner: 'black' })
   })
 
   it('never trusts a stored result the moves do not produce', () => {

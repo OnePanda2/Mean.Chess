@@ -1,11 +1,14 @@
 import { exportGame, importGame, type GameRecord } from '../engine/index.ts'
 import { NEW_SKILL, isSkill, type Skill } from './autoLevel.ts'
+import { isTimeControl, type Clock, type TimeControl } from '../online/clock.ts'
 import { FRIEND, isOpponent, type Opponent } from './opponent.ts'
 
 const GAME_KEY = 'mean-chess:game:v1'
 const PREFERENCES_KEY = 'mean-chess:preferences:v1'
 const OPPONENT_KEY = 'mean-chess:opponent:v1'
 const SKILL_KEY = 'mean-chess:skill:v1'
+const CLOCK_KEY = 'mean-chess:clock:v1'
+const TIME_CONTROL_KEY = 'mean-chess:time-control:v1'
 
 export interface Preferences {
   readonly flipped: boolean
@@ -89,5 +92,58 @@ export function saveSkill(skill: Skill): void {
     window.localStorage.setItem(SKILL_KEY, JSON.stringify(skill))
   } catch {
     // Ignore: Auto simply starts again from Nice next time.
+  }
+}
+
+/** What a game between friends last used (D-67): ten minutes each until they choose. */
+export const DEFAULT_TIME_CONTROL: TimeControl = { minutes: 10, increment: 0 }
+
+/** The time the friends chose last, or null for no timer. */
+export function loadTimeControl(): TimeControl | null {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(TIME_CONTROL_KEY) ?? 'undefined')
+    return parsed === null ? null : isTimeControl(parsed) ? parsed : DEFAULT_TIME_CONTROL
+  } catch {
+    return DEFAULT_TIME_CONTROL
+  }
+}
+
+export function saveTimeControl(control: TimeControl | null): void {
+  try {
+    window.localStorage.setItem(TIME_CONTROL_KEY, JSON.stringify(control))
+  } catch {
+    // Ignore: the next game offers ten minutes again.
+  }
+}
+
+/**
+ * The clock of the saved game, stopped: it runs again when the page shows the game. Only a clock
+ * that has seen exactly the saved game's moves belongs to it.
+ */
+export function loadClock(ply: number): Clock | null {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(CLOCK_KEY) ?? 'null')
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const { control, white, black } = parsed as Record<string, unknown>
+    const saved = (parsed as Record<string, unknown>).ply
+    if (!isTimeControl(control) || saved !== ply || !isTime(white) || !isTime(black)) return null
+    return { control, white, black, running: null, since: 0, ply }
+  } catch {
+    return null
+  }
+}
+
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+/** Saves the time left as of the clock's last stop or move; null forgets it (an untimed game). */
+export function saveClock(clock: Clock | null): void {
+  try {
+    if (clock === null) window.localStorage.removeItem(CLOCK_KEY)
+    else {
+      const { control, white, black, ply } = clock
+      window.localStorage.setItem(CLOCK_KEY, JSON.stringify({ control, white, black, ply }))
+    }
+  } catch {
+    // Storage unavailable: a reopened game simply has no clock.
   }
 }

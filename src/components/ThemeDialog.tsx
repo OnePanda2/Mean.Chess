@@ -3,7 +3,6 @@ import { THEMES } from '../app/themes.ts'
 import { MiniBoard } from './MiniBoard.tsx'
 import { Modal } from './Modal.tsx'
 import { PieceStyleContext } from './pieces/pieceStyle.ts'
-import { SeatingChoice } from './SeatingChoice.tsx'
 import { useEffect, useState } from 'react'
 import { IN_APP } from '../app/pages.ts'
 import { adPrivacyChoicesNeeded, openAdPrivacyChoices } from '../platform/ads.ts'
@@ -83,7 +82,6 @@ export function ThemeDialog({
         />
         <span>The computer talks</span>
       </label>
-      <SeatingChoice value={appearance.seating} onChange={(seating) => onChange({ ...appearance, seating })} />
       {IN_APP && (
         <label className="toggle">
           <input

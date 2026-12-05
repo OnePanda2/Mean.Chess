@@ -56,9 +56,6 @@ const squareAtPlace = (col: number, row: number, flipped: boolean): Square =>
 
 const VISUAL_ORDER = Array.from({ length: 64 }, (_, index) => index)
 
-/** How long the board takes to turn round when it flips (styles/pieces.css, D-65). */
-const TURN_MS = 600
-
 /** A captured or sacrificed piece, shown for one animation where it stood (styles/pieces.css). */
 interface Ghost {
   readonly piece: Piece
@@ -190,8 +187,11 @@ export interface BoardProps {
   readonly ending?: BoardEnding | null
   /** The move a hint suggests: its two squares are marked (D-60). */
   readonly suggestion?: { readonly from: Square; readonly to: Square } | null
-  /** Face to face (D-66): this side's pieces are drawn upside down, for the player across the table. */
-  readonly across?: Color | null
+  /**
+   * Two friends face to face across the device (D-67): every piece faces this player, turning round
+   * once each move has been seen. Null: the pieces stand as usual.
+   */
+  readonly facing?: Color | null
 }
 
 /**
@@ -238,7 +238,7 @@ export function Board({
   onHint,
   ending = null,
   suggestion = null,
-  across = null,
+  facing = null,
 }: BoardProps) {
   const { board, sideToMove } = position
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -247,17 +247,6 @@ export function Board({
   // Whether the board has the focus from a tap or click. Then the arrow keys belong to the page,
   // which steps through the game with them (D-59); from the keyboard they move around the board.
   const pointerFocus = useRef(false)
-  // A flip turns the board round (D-65). The count tells one turn from the next, so a turn that
-  // starts before the last one ends still plays from the beginning.
-  const [turn, setTurn] = useState({ flipped, count: 0, turning: false })
-  if (turn.flipped !== flipped) setTurn({ flipped, count: turn.count + 1, turning: animate })
-  useEffect(() => {
-    if (!turn.turning) return
-    const timer = window.setTimeout(() => setTurn((now) => ({ ...now, turning: false })), TURN_MS)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [turn.turning, turn.count])
 
   const targets = new Map<Square, Hint>()
   if (selected !== null) {
@@ -275,6 +264,10 @@ export function Board({
   // element when the piece moves: moving an element cancels its CSS slide, and the piece would jump.
   pieces.sort((a, b) => (a.piece.id < b.piece.id ? -1 : a.piece.id > b.piece.id ? 1 : 0))
   const motion = motionFor(transition, board)
+  // The player at the top of the screen sits across the table: pieces facing them are upside down.
+  const top: Color = flipped ? 'white' : 'black'
+  // A captured piece goes on facing whoever took it while it falls, as the pieces turn round.
+  const ghostsFacing = facing && (transition.move?.piece.color ?? facing)
   const translate = (sq: Square): string => {
     const { col, row } = placeOf(sq, flipped)
     return `translate(${col * 100}%, ${row * 100}%)`
@@ -306,11 +299,12 @@ export function Board({
         'board',
         interactive ? '' : 'board--inactive',
         animate ? '' : 'board--still',
-        turn.turning ? `board--turning board--turn-${turn.count % 2}` : '',
+        facing === null ? '' : 'board--facing',
+        facing === top ? 'board--facing-top' : '',
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ '--slice-duration': `${SLICE_MS}ms`, '--turn-duration': `${TURN_MS}ms` } as CSSProperties}
+      style={{ '--slice-duration': `${SLICE_MS}ms` } as CSSProperties}
       onKeyDown={moveFocus}
       onPointerDown={() => {
         pointerFocus.current = true
@@ -387,7 +381,7 @@ export function Board({
             className={[
               'board__ghost',
               `board__ghost--${ghost.variant}`,
-              ghost.piece.color === across ? 'board__ghost--across' : '',
+              ghostsFacing === top ? 'board__ghost--upside-down' : '',
               motion.slaughterer && ghost.variant === 'royal' ? 'board__ghost--after-slice' : '',
             ]
               .filter(Boolean)
@@ -406,7 +400,6 @@ export function Board({
         {pieces.map(({ piece, sq }) => {
           const classes = [
             'board__piece',
-            piece.color === across ? 'board__piece--across' : '',
             motion.appear.has(piece.id) ? 'board__piece--appear' : '',
             motion.promoted === piece.id ? 'board__piece--promoted' : '',
             motion.slaughterer === piece.id ? 'board__piece--after-slice' : '',

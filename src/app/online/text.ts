@@ -13,6 +13,7 @@ export function resultText(result: Result, you: Seat | null): string {
     threefold: 'Draw by threefold repetition.',
     'fifty-move': 'Draw by the fifty-move rule.',
     resignation: `${result.winner ? seatName(opponentOf(result.winner)) : ''} resigned. ${winner ?? ''} wins.`,
+    timeout: `${result.winner ? seatName(opponentOf(result.winner)) : ''} ran out of time. ${winner ?? ''} wins.`,
     agreement: 'Draw by agreement.',
     'claim-win': `${winner ?? ''} claimed the win after the opponent left.`,
     'claim-draw': 'Draw: called after the opponent left.',

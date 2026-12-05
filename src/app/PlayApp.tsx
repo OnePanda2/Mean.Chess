@@ -10,6 +10,7 @@ import {
 import {
   analyze,
   currentPosition,
+  endedByMove,
   exportGame,
   findMove,
   legalMoves,
@@ -32,13 +33,14 @@ import { Modal } from '../components/Modal.tsx'
 import { PromotionDialog } from '../components/PromotionDialog.tsx'
 import { RulesSummary } from '../components/RulesSummary.tsx'
 import { ScenarioLab } from '../components/ScenarioLab.tsx'
+import { FriendGameDialog } from '../components/FriendGameDialog.tsx'
 import { NewGameDialog } from '../components/NewGameDialog.tsx'
 import { ThemeDialog } from '../components/ThemeDialog.tsx'
 import { PieceStyleContext } from '../components/pieces/pieceStyle.ts'
 import { BulbIcon, ChevronIcon, FlagIcon, MenuIcon, PlusIcon, UndoIcon } from '../components/Icons.tsx'
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
-import { useAppearance, type Seating } from './appearance.ts'
+import { useAppearance } from './appearance.ts'
 import { endEvent, lineFor, moveEvent, type ChatterEvent } from './chatter.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
 import { setBackHandler } from '../platform/index.ts'
@@ -51,16 +53,22 @@ import { useHistory } from './history.ts'
 import { materialLead, spoilsOf } from './material.ts'
 import { FRIEND, LEVEL_TEXT, computerColor, type Opponent } from './opponent.ts'
 import type { Level } from '../ai/levels.ts'
+import { flagAt, stopClock, type TimeControl } from '../online/clock.ts'
 import { findScenario, type Scenario } from './scenarios.ts'
 import {
+  DEFAULT_TIME_CONTROL,
+  loadClock,
   loadOpponent,
   loadPreferences,
   loadSavedGame,
   loadSkill,
+  loadTimeControl,
+  saveClock,
   saveGameLocally,
   saveOpponent,
   savePreferences,
   saveSkill,
+  saveTimeControl,
 } from './storage.ts'
 import { outcomeDetail, outcomeTitle, sideName } from './text.ts'
 import { themeById } from './themes.ts'
@@ -108,9 +116,6 @@ function prefersReducedMotion(): boolean {
 
 /** How long the computer's speech bubble stays (D-60). */
 const SPEECH_MS = 4_000
-
-/** Between friends the board turns a moment after each move, once the move has been seen (D-65). */
-const TURN_DELAY_MS = 650
 
 /** A hint asked for in one position of the game, and the move it found (null while it looks). */
 interface HintAsk {
@@ -166,7 +171,11 @@ function initialState(): GameState {
     const parsed = parseMeanFen(scenario.fen)
     if (parsed.ok) return createState(newGame(parsed.position), { ...preferences, scenario })
   }
-  return createState(loadSavedGame() ?? newGame(), { ...preferences, opponent: loadOpponent() })
+  const game = loadSavedGame() ?? newGame()
+  const opponent = loadOpponent()
+  // A timed game between friends: its clock waits until the page shows the game (D-67).
+  const clock = opponent.kind === 'friend' ? loadClock(game.moves.length) : null
+  return createState(game, { ...preferences, opponent, clock })
 }
 
 export function PlayApp() {
@@ -230,15 +239,15 @@ export function PlayApp() {
   const suggestion = hintAsk !== null && hintAsk.game === game ? hintAsk.move : null
   const yourTurn = opponent.kind === 'computer' && position.sideToMove === opponent.human
   const canHint = yourTurn && !over && !thinking && !hinting && suggestion === null
-  // Two players on one device (D-65, D-66). Passing it, the board turns to face whoever moves next;
-  // face to face, the far player's pieces and bar face them. Not for scenarios, which one person
-  // explores from a fixed side.
+  // Two friends face to face, the device between them (D-67): the board stays still and the pieces
+  // turn to face whoever moves next. Once a move ends the game they stay facing the one who made it.
+  // Not for scenarios, which one person explores from a fixed side.
   const sharing = opponent.kind === 'friend' && state.scenario === null
-  const facing = sharing && appearance.seating === 'pass'
-  const [facingSide, setFacingSide] = useState<Color>(position.sideToMove)
-  // Without turning, or for a new game, it keeps up at once; after a move it waits (the effect below).
-  if (facingSide !== position.sideToMove && (!facing || game.moves.length === 0)) setFacingSide(position.sideToMove)
-  const flipped = state.flipped !== (facing && facingSide === 'black')
+  const endingMove = game.outcome && endedByMove(game.outcome) ? lastPlayed : null
+  const facing: Color | null = sharing ? (endingMove?.piece.color ?? position.sideToMove) : null
+  const { flipped, clock } = state
+  // The time the friends chose last, offered again.
+  const [timeControl, setTimeControl] = useState(() => loadTimeControl() ?? DEFAULT_TIME_CONTROL)
 
   useEffect(() => {
     saveGameLocally(game)
@@ -258,15 +267,46 @@ export function PlayApp() {
   useEffect(() => {
     savePreferences({ flipped: state.flipped })
   }, [state.flipped])
-  // After a move the board waits a moment, then turns. A finished game stays facing the last mover.
-  useEffect(() => {
-    if (!facing || over || facingSide === position.sideToMove) return
-    const timer = setTimeout(() => setFacingSide(position.sideToMove), TURN_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [facing, over, facingSide, position.sideToMove])
   useEffect(() => {
     saveOpponent(opponent)
   }, [opponent])
+  useEffect(() => {
+    saveClock(clock)
+  }, [clock])
+  // The time of the side to move runs out: the game ends there, even if nobody touches the board.
+  useEffect(() => {
+    const at = clock && flagAt(clock)
+    if (at === null) return
+    const timer = setTimeout(() => {
+      // A timer never fires early; the time is up.
+      dispatch({ type: 'timeout', now: Math.max(Date.now(), at) })
+    }, at - Date.now())
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [clock])
+  // The clock stops while the page is hidden or closed, and runs again when the game is in view.
+  const onVisibility = useEffectEvent((hidden: boolean): void => {
+    const now = Date.now()
+    // Saved at once: the page may be on its way out before React saves it.
+    if (hidden && clock) saveClock(stopClock(clock, now))
+    dispatch({ type: hidden ? 'pause-clock' : 'resume-clock', now })
+  })
+  useEffect(() => {
+    const update = (): void => {
+      onVisibility(document.visibilityState === 'hidden')
+    }
+    const leave = (): void => {
+      onVisibility(true)
+    }
+    update()
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('pagehide', leave)
+    }
+  }, [])
 
   // The computer's turn: ask it for a move (in a Web Worker) and play it, unless the game moved on.
   useEffect(() => {
@@ -439,7 +479,7 @@ export function PlayApp() {
   }
 
   function undoMove(): void {
-    dispatch({ type: 'undo' })
+    dispatch({ type: 'undo', now: Date.now() })
   }
 
   /** One move back. A piece picked up in the game is put down first. */
@@ -486,18 +526,27 @@ export function PlayApp() {
     showBoard()
   }
 
-  function start(next: Opponent, seating: Seating = appearance.seating): void {
-    if (seating !== appearance.seating) setAppearance({ ...appearance, seating })
+  /** A new game. Between friends, `control` is the time each player has (D-67); null for none. */
+  function start(next: Opponent, control: TimeControl | null = null): void {
+    if (next.kind === 'friend' && control) {
+      saveTimeControl(control)
+      setTimeControl(control)
+    }
     settleSkill()
     // In the app, starting over after a finished game is the only moment a full-screen ad may show.
     if (game.outcome !== null) newGameAfterFinished()
     // An Auto game takes its level from the record, including the game just finished.
     const chosen = next.kind === 'computer' && next.auto === true ? { ...next, level: settled.level } : next
-    dispatch({ type: 'start', opponent: chosen })
+    dispatch({ type: 'start', opponent: chosen, timeControl: control, now: Date.now() })
     speak('start', chosen.kind === 'computer' ? chosen.level : null)
     setDialog('none')
     setHover(null)
     showBoard()
+  }
+
+  /** The same again: the same opponent and, between friends, the same time. */
+  function playAgain(): void {
+    start(opponent, clock?.control ?? null)
   }
 
   function openNewGame(choice: Opponent): void {
@@ -510,7 +559,7 @@ export function PlayApp() {
     setDialog('none')
     const color = computerColor(opponent)
     if (color === null) {
-      dispatch({ type: 'agree-draw' })
+      dispatch({ type: 'agree-draw', now: Date.now() })
       return
     }
     const ply = game.moves.length
@@ -573,8 +622,6 @@ export function PlayApp() {
 
   const topColor: Color = flipped ? 'white' : 'black'
   const bottomColor: Color = flipped ? 'black' : 'white'
-  // Face to face (D-66): the side at the top of the board is the player across the table.
-  const across: Color | null = sharing && appearance.seating === 'face' ? topColor : null
   const thinkingColor = thinking ? computerColor(opponent) : null
   const bar = (color: Color, place: 'top' | 'bottom') => {
     const { name, detail } = seat(color, opponent)
@@ -589,7 +636,8 @@ export function PlayApp() {
         toMove={!over && position.sideToMove === color}
         thinking={thinkingColor === color}
         speech={appearance.chatter && color === computerColor(opponent) ? speech : null}
-        across={color === across}
+        across={sharing && place === 'top'}
+        clock={clock}
       />
     )
   }
@@ -611,14 +659,14 @@ export function PlayApp() {
                   selected={history.live ? state.selected : null}
                   lastMove={history.lastMove}
                   flipped={flipped}
-                  across={across}
+                  facing={facing}
                   interactive={history.live && !over && !thinking && !hinting}
                   transition={history.transition}
                   animate={appearance.animations}
                   ending={history.live ? ending : null}
                   suggestion={history.live ? suggestion : null}
                   onSquare={(square) => {
-                    dispatch({ type: 'square', square })
+                    dispatch({ type: 'square', square, now: Date.now() })
                   }}
                   onDeselect={() => {
                     dispatch({ type: 'deselect' })
@@ -646,7 +694,7 @@ export function PlayApp() {
                   <div className="play__after">
                     <p className="play__result">{outcomeTitle(game.outcome, opponent)}</p>
                     <div className="row">
-                      <button type="button" className="button button--primary" onClick={() => start(opponent)}>
+                      <button type="button" className="button button--primary" onClick={playAgain}>
                         Play again
                       </button>
                       <button type="button" className="button" onClick={() => openNewGame(opponent)}>
@@ -822,8 +870,8 @@ export function PlayApp() {
       {state.promotion && (
         <PromotionDialog
           color={position.sideToMove}
-          across={position.sideToMove === across}
-          onChoose={(piece) => dispatch({ type: 'promote', piece })}
+          across={sharing && position.sideToMove === topColor}
+          onChoose={(piece) => dispatch({ type: 'promote', piece, now: Date.now() })}
           onCancel={() => dispatch({ type: 'cancel-promotion' })}
         />
       )}
@@ -839,16 +887,23 @@ export function PlayApp() {
       {dialog === 'theme' && (
         <ThemeDialog appearance={appearance} onChange={setAppearance} onClose={() => setDialog('none')} />
       )}
-      {dialog === 'new-game' && (
-        <NewGameDialog
-          initial={newGameChoice}
-          autoLevel={settled.level}
-          replacing={game.moves.length > 0 && !over}
-          seating={appearance.seating}
-          onStart={start}
-          onClose={() => setDialog('none')}
-        />
-      )}
+      {dialog === 'new-game' &&
+        (newGameChoice.kind === 'friend' ? (
+          <FriendGameDialog
+            initial={timeControl}
+            replacing={game.moves.length > 0 && !over}
+            onStart={(control) => start(FRIEND, control)}
+            onClose={() => setDialog('none')}
+          />
+        ) : (
+          <NewGameDialog
+            initial={newGameChoice}
+            autoLevel={settled.level}
+            replacing={game.moves.length > 0 && !over}
+            onStart={start}
+            onClose={() => setDialog('none')}
+          />
+        ))}
       {dialog === 'resign' && (
         <Confirm
           title={opponent.kind === 'computer' ? 'Resign this game?' : `Resign as ${sideName(position.sideToMove)}?`}
@@ -859,7 +914,7 @@ export function PlayApp() {
           } will be declared the winner. Undo can take it back.`}
           confirm="Resign"
           onConfirm={() => {
-            dispatch({ type: 'resign' })
+            dispatch({ type: 'resign', now: Date.now() })
             setDialog('none')
           }}
           onCancel={() => setDialog('none')}
@@ -885,18 +940,14 @@ export function PlayApp() {
             <p className="muted">Auto difficulty: your next game is {LEVEL_TEXT[settled.level].name}.</p>
           )}
           <div className="row">
-            <button type="button" className="button button--primary" onClick={() => start(opponent)}>
+            <button type="button" className="button button--primary" onClick={playAgain}>
               Play again
             </button>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                dispatch({ type: 'undo' })
-              }}
-            >
-              Undo last move
-            </button>
+            {canUndo(state) && (
+              <button type="button" className="button" onClick={undoMove}>
+                Undo last move
+              </button>
+            )}
             <button type="button" className="button" onClick={() => setDismissedOutcome(game.outcome)}>
               View the board
             </button>

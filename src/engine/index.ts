@@ -53,9 +53,11 @@ export { findMove, toAsciiMcn, toMcn, toUci } from './notation.ts'
 export {
   agreeDraw,
   currentPosition,
+  endedByMove,
   newGame,
   play,
   resign,
+  timeOut,
   undo,
   type GameRecord,
   type Outcome,

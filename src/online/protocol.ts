@@ -19,6 +19,7 @@ export type EndReason =
   | 'threefold'
   | 'fifty-move'
   | 'resignation'
+  | 'timeout'
   | 'agreement'
   | 'claim-win'
   | 'claim-draw'
@@ -188,7 +189,7 @@ export interface SeatResponse {
 const SEATS: readonly string[] = ['white', 'black']
 const END_REASONS: readonly string[] = [
   'royal-capture', 'royal-slaughter', 'checkmate', 'stalemate', 'threefold', 'fifty-move', 'resignation',
-  'agreement', 'claim-win', 'claim-draw', 'aborted', 'abandoned', 'move-limit',
+  'timeout', 'agreement', 'claim-win', 'claim-draw', 'aborted', 'abandoned', 'move-limit',
 ]
 const REJECT_CODES: readonly string[] = [
   'not-your-turn', 'stale', 'illegal-move', 'game-over', 'not-allowed', 'already-offered', 'no-offer',

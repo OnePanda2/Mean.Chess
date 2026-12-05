@@ -1,4 +1,12 @@
-import { findKing, opposite, type Move, type Outcome, type Position, type Square } from '../engine/index.ts'
+import {
+  endedByMove,
+  findKing,
+  opposite,
+  type Move,
+  type Outcome,
+  type Position,
+  type Square,
+} from '../engine/index.ts'
 
 /*
  * How a game's ending is shown (D-52): the final move plays out in full, badges then pop onto the
@@ -35,8 +43,8 @@ export function endingTimeline(
 ): EndingTimeline {
   if (!live) return { badgesAt: 0, resultAt: REOPENED_PAUSE_MS }
   if (!animate) return { badgesAt: 0, resultAt: STILL_PAUSE_MS }
-  const endedByMove = outcome.kind !== 'resignation' && outcome.kind !== 'agreement' && lastMove !== null
-  const settle = !endedByMove
+  const byMove = endedByMove(outcome) && lastMove !== null
+  const settle = !byMove
     ? 0
     : lastMove.kind === 'royal-slaughter'
       ? SLICE_MS + ROYAL_SETTLE_MS
@@ -70,7 +78,9 @@ export function endingBadges(outcome: Outcome, position: Position, lastMove: Mov
   const royal = outcome.kind === 'royal-capture' || outcome.kind === 'royal-slaughter'
   const loser = royal ? (lastMove?.to ?? null) : findKing(position.board, opposite(outcome.winner))
   if (loser !== null) {
-    badges.push({ sq: loser, kind: outcome.kind === 'resignation' ? 'flag' : 'skull', corner: royal ? 'left' : 'right' })
+    // A resignation or a fallen flag (time ran out) shows a flag; a king that was beaten, a skull.
+    const flag = outcome.kind === 'resignation' || outcome.kind === 'timeout'
+    badges.push({ sq: loser, kind: flag ? 'flag' : 'skull', corner: royal ? 'left' : 'right' })
   }
   return badges
 }

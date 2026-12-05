@@ -6,6 +6,7 @@ import {
   newGame,
   play,
   resign,
+  timeOut,
   toMcn,
   undo,
   type GameRecord,
@@ -14,6 +15,16 @@ import {
   type PromotionType,
   type Square,
 } from '../engine/index.ts'
+import {
+  clockAfterMove,
+  clockAfterUndo,
+  flagFallen,
+  newClock,
+  runClock,
+  stopClock,
+  type Clock,
+  type TimeControl,
+} from '../online/clock.ts'
 import { FRIEND, computerColor, type Opponent } from './opponent.ts'
 import type { Scenario } from './scenarios.ts'
 
@@ -52,20 +63,37 @@ export interface GameState {
   readonly opponent: Opponent
   /** How many moves had been played when the computer declined a draw; the notice lasts until the next move. */
   readonly drawDeclinedAt: number | null
+  /** Both players' time, in a timed game between friends (D-67); null when untimed. */
+  readonly clock: Clock | null
 }
 
+/**
+ * `now` (milliseconds) is when the player acted: a timed game charges each move to the clock. Without
+ * it, a clock counts no time for the action.
+ */
 export type GameAction =
-  | { readonly type: 'square'; readonly square: Square }
-  | { readonly type: 'promote'; readonly piece: PromotionType }
+  | { readonly type: 'square'; readonly square: Square; readonly now?: number }
+  | { readonly type: 'promote'; readonly piece: PromotionType; readonly now?: number }
   | { readonly type: 'cancel-promotion' }
   | { readonly type: 'deselect' }
-  | { readonly type: 'undo' }
-  | { readonly type: 'start'; readonly opponent: Opponent }
+  | { readonly type: 'undo'; readonly now?: number }
+  /** `timeControl`: the friends' clock, if they chose one (D-67). */
+  | {
+      readonly type: 'start'
+      readonly opponent: Opponent
+      readonly timeControl?: TimeControl | null
+      readonly now?: number
+    }
   /** `keepOpponent`: the online page reloads the server's game but keeps who plays which side. */
   | { readonly type: 'load'; readonly game: GameRecord; readonly scenario: Scenario | null; readonly keepOpponent?: boolean }
-  | { readonly type: 'resign' }
-  | { readonly type: 'agree-draw' }
+  | { readonly type: 'resign'; readonly now?: number }
+  | { readonly type: 'agree-draw'; readonly now?: number }
   | { readonly type: 'flip' }
+  /** The clock of the side to move has run out (checked again here). */
+  | { readonly type: 'timeout'; readonly now: number }
+  /** The page was hidden: the clock waits until it comes back. */
+  | { readonly type: 'pause-clock'; readonly now: number }
+  | { readonly type: 'resume-clock'; readonly now: number }
   /** The computer's chosen move, for the position after `ply` moves (stale answers are ignored). */
   | { readonly type: 'computer-move'; readonly uci: string; readonly ply: number }
   /** The computer's answer to a draw offered after `ply` moves. */
@@ -86,6 +114,7 @@ export function createState(game: GameRecord, options: Partial<GameState> = {}):
     transition: { id: 0, kind: 'reset', from: null, move: null },
     opponent: FRIEND,
     drawDeclinedAt: null,
+    clock: null,
     ...options,
   }
 }
@@ -99,6 +128,8 @@ export function computerToMove(state: GameState): boolean {
 /** Whether Undo has something to take back: a move of the player's, or a resignation or agreed draw. */
 export function canUndo(state: GameState): boolean {
   const { game, opponent } = state
+  // Time that has run out can't be given back.
+  if (game.outcome?.kind === 'timeout') return false
   if (game.outcome?.kind === 'resignation' || game.outcome?.kind === 'agreement') return true
   if (opponent.kind === 'friend') return game.moves.length > 0
   return game.moves.some((move) => move.piece.color === opponent.human)
@@ -108,20 +139,50 @@ function next(state: GameState, kind: Transition['kind'], move: Move | null = nu
   return { id: state.transition.id + 1, kind, from: currentPosition(state.game), move }
 }
 
-function withMove(state: GameState, move: Move): GameState {
-  const before = currentPosition(state.game)
+/** The game is over: the clock stops where it is. */
+const stopped = (clock: Clock | null, now: number | undefined): Clock | null =>
+  clock && stopClock(clock, now ?? clock.since)
+
+/** The side to move ran out of time: they lose, and their clock shows nothing left (R7). */
+function timedOut(state: GameState, now: number): GameState {
+  const loser = state.clock ? flagFallen(state.clock, now) : null
+  if (!state.clock || loser === null || state.game.outcome) return state
   return {
     ...state,
-    game: play(state.game, move),
+    game: timeOut(state.game, loser),
+    clock: stopClock(state.clock, now),
+    selected: null,
+    promotion: null,
+  }
+}
+
+/** Whether the time of the side to move had run out by `now`: too late to resign or agree a draw. */
+const lateAt = (state: GameState, now: number | undefined): now is number =>
+  state.clock !== null && now !== undefined && flagFallen(state.clock, now) !== null
+
+function withMove(state: GameState, move: Move, now?: number): GameState {
+  const before = currentPosition(state.game)
+  let { clock } = state
+  if (clock) {
+    const at = now ?? clock.since
+    // A move made after the mover's time ran out is not played (ONLINE-PROTOCOL §10).
+    if (flagFallen(clock, at) === before.sideToMove) return timedOut(state, at)
+    clock = clockAfterMove(clock, before.sideToMove, at)
+  }
+  const game = play(state.game, move)
+  return {
+    ...state,
+    game,
     notation: [...state.notation, toMcn(before, move)],
     selected: null,
     promotion: null,
     transition: next(state, 'move', move),
+    clock: game.outcome ? stopped(clock, now) : clock,
   }
 }
 
 /** Click or tap on a square: select a piece, play a move, or open the promotion choice. */
-function clickSquare(state: GameState, square: Square): GameState {
+function clickSquare(state: GameState, square: Square, now?: number): GameState {
   if (state.game.outcome || state.promotion || computerToMove(state)) return state
   const position = currentPosition(state.game)
   const { legal } = analyze(position)
@@ -130,7 +191,7 @@ function clickSquare(state: GameState, square: Square): GameState {
     const moves = legal.filter((move) => move.from === from && move.to === square)
     if (moves.length > 1) return { ...state, promotion: { from, to: square } } // only promotions share from/to
     const [move] = moves
-    if (move) return withMove(state, move)
+    if (move) return withMove(state, move, now)
   }
   const piece = position.board[square]
   const selectable = piece?.color === position.sideToMove && legal.some((move) => move.from === square)
@@ -140,14 +201,14 @@ function clickSquare(state: GameState, square: Square): GameState {
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'square':
-      return clickSquare(state, action.square)
+      return clickSquare(state, action.square, action.now)
     case 'promote': {
       if (!state.promotion) return state
       const { from, to } = state.promotion
       const move = analyze(currentPosition(state.game)).legal.find(
         (candidate) => candidate.from === from && candidate.to === to && candidate.promotion === action.piece,
       )
-      return move ? withMove(state, move) : { ...state, promotion: null }
+      return move ? withMove(state, move, action.now) : { ...state, promotion: null }
     }
     case 'cancel-promotion':
       return { ...state, promotion: null }
@@ -161,6 +222,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       while (human && !game.outcome && game.moves.length > 0 && currentPosition(game).sideToMove !== human) {
         game = undo(game)
       }
+      const { clock } = state
+      const at = action.now ?? clock?.since ?? 0
       return {
         ...state,
         game,
@@ -169,6 +232,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         promotion: null,
         drawDeclinedAt: null,
         transition: game.moves.length === state.game.moves.length ? state.transition : next(state, 'undo'),
+        clock: clock && clockAfterUndo(clock, game.moves.length, currentPosition(game).sideToMove, at),
       }
     }
     case 'start':
@@ -184,6 +248,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         flipped: action.opponent.kind === 'computer' && action.opponent.human === 'black',
         drawDeclinedAt: null,
         transition: next(state, 'reset'),
+        clock:
+          action.opponent.kind === 'friend' && action.timeControl
+            ? newClock(action.timeControl, action.now ?? 0)
+            : null,
       }
     case 'load':
       // A loaded position or scenario is explored by one person playing both sides (not online).
@@ -197,6 +265,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         opponent: action.keepOpponent === true ? state.opponent : FRIEND,
         drawDeclinedAt: null,
         transition: next(state, 'reset'),
+        clock: null,
       }
     case 'computer-move': {
       if (!computerToMove(state) || state.game.moves.length !== action.ply) return state
@@ -211,11 +280,20 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'resign': {
       // Against the computer it is always the player who resigns, even while the computer thinks.
       const loser = state.opponent.kind === 'computer' ? state.opponent.human : currentPosition(state.game).sideToMove
-      return { ...state, game: resign(state.game, loser), selected: null }
+      if (lateAt(state, action.now)) return timedOut(state, action.now)
+      return { ...state, game: resign(state.game, loser), selected: null, clock: stopped(state.clock, action.now) }
     }
     case 'agree-draw':
-      return { ...state, game: agreeDraw(state.game), selected: null }
+      if (lateAt(state, action.now)) return timedOut(state, action.now)
+      return { ...state, game: agreeDraw(state.game), selected: null, clock: stopped(state.clock, action.now) }
     case 'flip':
       return { ...state, flipped: !state.flipped }
+    case 'timeout':
+      return timedOut(state, action.now)
+    case 'pause-clock':
+      return state.clock?.running ? { ...state, clock: stopClock(state.clock, action.now) } : state
+    case 'resume-clock':
+      if (!state.clock || state.clock.running || state.game.outcome) return state
+      return { ...state, clock: runClock(state.clock, currentPosition(state.game).sideToMove, action.now) }
   }
 }

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PlayApp } from '../../src/app/PlayApp.tsx'
-import { exportGame, newGame, parseMeanFen } from '../../src/engine/index.ts'
+import { exportGame, newGame, parseMeanFen, play } from '../../src/engine/index.ts'
 import { pageTookBack } from '../../src/platform/index.ts'
 
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
@@ -10,7 +10,11 @@ const moveList = () => within(screen.getByRole('region', { name: 'Moves' }))
 const status = () => within(screen.getByRole('region', { name: 'Game status' }))
 /** The players' bars, top then bottom. */
 const bars = () => [...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** The clocks, top then bottom. */
+const clocks = () => screen.queryAllByRole('timer').map((timer) => timer.textContent)
+const boardClasses = () => document.querySelector('.board')?.classList
+/** The square in the board's top left corner: it never changes between friends (D-67). */
+const corner = () => document.querySelector('.board__squares button')?.getAttribute('data-square')
 
 /** Saves a game starting from `fen` the way the app does, so the page resumes it. */
 function resumeFrom(fen: string): void {
@@ -197,10 +201,9 @@ describe('the play page', () => {
   })
 
   it('shows each player above and below the board, with the pieces they took (D-59)', async () => {
-    // Side by side the board stays where it is between moves (D-66), so only Flip board turns it here.
-    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'side' }))
     const user = userEvent.setup()
     render(<PlayApp />)
+    const bars = () => [...document.querySelectorAll('.player-bar')].map((bar) => bar.getAttribute('aria-label'))
     // White plays from the bottom; the side to move is marked.
     expect(bars()).toEqual(['Black', 'White, to move'])
     for (const [from, to] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] as const) {
@@ -213,94 +216,6 @@ describe('the play page', () => {
     expect(white.textContent).toContain('+1')
     await user.click(screen.getByRole('button', { name: 'Flip board' }))
     expect(bars()).toEqual(['White', 'Black, to move'])
-  })
-
-  it('turns the board to face whoever moves next, between friends on one device (D-65)', async () => {
-    const user = userEvent.setup()
-    render(<PlayApp />)
-    expect(bars()).toEqual(['Black', 'White, to move'])
-    await user.click(square('e2'))
-    await user.click(square('e4'))
-    // White sees the move land first; then the board turns round for Black.
-    expect(bars()).toEqual(['Black, to move', 'White'])
-    await waitFor(() => expect(bars()).toEqual(['White', 'Black, to move']))
-    expect(document.querySelector('.board')?.classList).toContain('board--turning')
-    await user.click(square('e7'))
-    await user.click(square('e5'))
-    await waitFor(() => expect(bars()).toEqual(['Black', 'White, to move']))
-    // Flip board still works, on top of the turning: it puts the side to move at the top.
-    await user.click(screen.getByRole('button', { name: 'Flip board' }))
-    expect(bars()).toEqual(['White, to move', 'Black'])
-  })
-
-  it('keeps the board still for players side by side, chosen in the Themes dialog (D-66)', async () => {
-    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'side' }))
-    const user = userEvent.setup()
-    const first = render(<PlayApp />)
-    await user.click(square('e2'))
-    await user.click(square('e4'))
-    await pause(900)
-    expect(bars()).toEqual(['Black, to move', 'White'])
-    expect(document.querySelector('.board--turning')).toBeNull()
-    // Switched to Pass and play, it faces the player to move at once.
-    await user.click(screen.getByRole('button', { name: /Theme/ }))
-    await user.click(screen.getByRole('radio', { name: /^Pass and play/ }))
-    expect(bars()).toEqual(['White', 'Black, to move'])
-    first.unmount()
-
-    // A game reopened with Black to move opens facing Black.
-    render(<PlayApp />)
-    expect(bars()).toEqual(['White', 'Black, to move'])
-  })
-
-  it('face to face, turns the far player’s pieces and bar round, and the board stays still (D-66)', async () => {
-    const user = userEvent.setup()
-    render(<PlayApp />)
-    // Chosen in New game, under A friend, and remembered.
-    await user.click(screen.getByRole('button', { name: 'New game' }))
-    const dialog = within(screen.getByRole('dialog', { name: 'New game' }))
-    expect(dialog.getByRole('radio', { name: /^Pass and play/ })).toHaveProperty('checked', true)
-    await user.click(dialog.getByRole('radio', { name: /^Face to face/ }))
-    await user.click(dialog.getByRole('button', { name: 'Start game' }))
-    const appearance = JSON.parse(window.localStorage.getItem('mean-chess:appearance:v1') ?? '{}') as object
-    expect(appearance).toHaveProperty('seating', 'face')
-    // Black sits across the table: Black's sixteen pieces and Black's bar face them.
-    const across = document.querySelectorAll('.board__piece--across')
-    expect(across).toHaveLength(16)
-    expect([...across].every((piece) => piece.querySelector('.piece-image--black'))).toBe(true)
-    expect(document.querySelector('.player-bar--top')?.classList).toContain('player-bar--across')
-    expect(document.querySelector('.player-bar--bottom')?.classList).not.toContain('player-bar--across')
-    await user.click(square('e2'))
-    await user.click(square('e4'))
-    await pause(900)
-    expect(bars()).toEqual(['Black, to move', 'White'])
-    expect(document.querySelector('.board--turning')).toBeNull()
-    // Against the computer nothing is turned round.
-    await user.click(screen.getByRole('button', { name: 'New game' }))
-    await user.click(screen.getByRole('radio', { name: /^The computer/ }))
-    expect(screen.queryByRole('radio', { name: /^Face to face/ })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Start game' }))
-    expect(document.querySelector('.board__piece--across, .player-bar--across')).toBeNull()
-  })
-
-  it('face to face, the promotion choice faces the player across the table (D-66)', async () => {
-    window.localStorage.setItem('mean-chess:appearance:v1', JSON.stringify({ seating: 'face' }))
-    resumeFrom('4k3/8/8/8/8/8/p7/4K3 b - - 0 1')
-    const user = userEvent.setup()
-    const first = render(<PlayApp />)
-    await user.click(square('a2'))
-    await user.click(square('a1'))
-    screen.getByRole('dialog', { name: 'Promote the pawn' })
-    expect(document.querySelector('.modal-backdrop')?.classList).toContain('modal-backdrop--across')
-    first.unmount()
-
-    // White promoting, near the bottom of the board, reads it the right way up.
-    resumeFrom('4k3/P7/8/8/8/8/8/4K3 w - - 0 1')
-    render(<PlayApp />)
-    await user.click(square('a7'))
-    await user.click(square('a8'))
-    screen.getByRole('dialog', { name: 'Promote the pawn' })
-    expect(document.querySelector('.modal-backdrop')?.classList).not.toContain('modal-backdrop--across')
   })
 
   it("marks in red the pieces a player's own king ate", async () => {
@@ -397,5 +312,147 @@ describe('the play page', () => {
     expect(pageTookBack()).toBe(false)
     unmount()
     expect(pageTookBack()).toBe(false)
+  })
+})
+
+describe('a friend on this device (D-67)', () => {
+  it('asks only how much time each player has, then the game starts with a clock each', async () => {
+    window.history.replaceState(null, '', '/play/?new=friend')
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    const dialog = within(screen.getByRole('dialog', { name: 'Play a friend' }))
+    // Not who to play, nor where to sit: only the time.
+    expect(dialog.queryAllByRole('radio')).toHaveLength(0)
+    expect(
+      dialog
+        .getAllByRole('button')
+        .filter((button) => button.classList.contains('time-choice'))
+        .map((button) => button.textContent),
+    ).toEqual([
+      '5 min',
+      '10 min',
+      '15 min',
+      '20 min',
+      '30 min',
+      '60 min',
+      '2 + 1',
+      '3 + 2',
+      '5 + 3',
+      '10 + 5',
+      '15 + 10',
+      '30 + 20',
+      'Custom time',
+    ])
+    expect(dialog.getByRole('button', { name: '10 minutes each' }).getAttribute('aria-pressed')).toBe('true')
+    await user.click(dialog.getByRole('button', { name: '10 minutes each, plus 5 seconds a move' }))
+    await user.click(dialog.getByRole('button', { name: 'Start game' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(clocks()).toEqual(['10:00', '10:00'])
+    expect(JSON.parse(window.localStorage.getItem('mean-chess:time-control:v1') ?? 'null')).toEqual({
+      minutes: 10,
+      increment: 5,
+    })
+  })
+
+  it('takes a time of their own, within the limits, and offers it again', async () => {
+    window.history.replaceState(null, '', '/play/?new=friend')
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    await user.click(screen.getByRole('button', { name: 'Custom time' }))
+    const minutes = screen.getByRole('spinbutton', { name: /Minutes each/ })
+    await user.clear(minutes)
+    await user.type(minutes, '7')
+    const seconds = screen.getByRole('spinbutton', { name: /Seconds a move/ })
+    await user.clear(seconds)
+    await user.type(seconds, '99')
+    await user.click(screen.getByRole('button', { name: 'Start game' }))
+    expect(clocks()).toEqual(['7:00', '7:00'])
+    // New game, between friends, asks for the time again, starting from the last one.
+    await user.click(screen.getByRole('button', { name: 'New game' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Play a friend' }))
+    expect(dialog.getByRole('button', { name: 'Custom time' }).getAttribute('aria-pressed')).toBe('true')
+    expect(dialog.getByRole('spinbutton', { name: /Seconds a move/ })).toHaveProperty('value', '30')
+  })
+
+  it('keeps the board still and turns every piece to face whoever moves next', async () => {
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    expect(corner()).toBe('a8')
+    expect(boardClasses()).toContain('board--facing')
+    expect(boardClasses()).not.toContain('board--facing-top')
+    // Black sits across the table: the top bar faces them.
+    expect(document.querySelector('.player-bar--top')?.classList).toContain('player-bar--across')
+    expect(document.querySelector('.player-bar--bottom')?.classList).not.toContain('player-bar--across')
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    expect(boardClasses()).toContain('board--facing-top')
+    expect(corner()).toBe('a8')
+    expect(bars()).toEqual(['Black, to move', 'White'])
+    await user.click(square('d7'))
+    await user.click(square('d5'))
+    expect(boardClasses()).not.toContain('board--facing-top')
+    // A taken piece falls facing the player who took it, while the others turn away.
+    await user.click(square('e4'))
+    await user.click(square('d5'))
+    expect(boardClasses()).toContain('board--facing-top')
+    expect(document.querySelector('.board__ghost')?.classList).not.toContain('board__ghost--upside-down')
+    await user.click(square('d8'))
+    await user.click(square('d5'))
+    expect(document.querySelector('.board__ghost')?.classList).toContain('board__ghost--upside-down')
+    expect(corner()).toBe('a8')
+    // No clock unless they chose a time.
+    expect(clocks()).toEqual([])
+  })
+
+  it('turns the promotion choice to face the player across the table', async () => {
+    resumeFrom('4k3/8/8/8/8/8/p7/4K3 b - - 0 1')
+    const user = userEvent.setup()
+    const first = render(<PlayApp />)
+    await user.click(square('a2'))
+    await user.click(square('a1'))
+    screen.getByRole('dialog', { name: 'Promote the pawn' })
+    expect(document.querySelector('.modal-backdrop')?.classList).toContain('modal-backdrop--across')
+    first.unmount()
+
+    // White promoting, near the bottom of the board, reads it the right way up.
+    resumeFrom('4k3/P7/8/8/8/8/8/4K3 w - - 0 1')
+    render(<PlayApp />)
+    await user.click(square('a7'))
+    await user.click(square('a8'))
+    screen.getByRole('dialog', { name: 'Promote the pawn' })
+    expect(document.querySelector('.modal-backdrop')?.classList).not.toContain('modal-backdrop--across')
+  })
+
+  it('ends the game when a player runs out of time, and Undo can’t give it back', async () => {
+    window.localStorage.setItem('mean-chess:game:v1', exportGame(play(play(newGame(), 'e2e4'), 'e7e5')))
+    window.localStorage.setItem(
+      'mean-chess:clock:v1',
+      JSON.stringify({ control: { minutes: 5, increment: 0 }, white: 400, black: 290_000, ply: 2 }),
+    )
+    render(<PlayApp />)
+    // Reopened, White's clock runs again from where it was.
+    expect(clocks()[0]).toBe('4:50')
+    expect(clocks()[1]).toMatch(/^0:00\.[0-4]$/)
+    const dialog = within(await screen.findByRole('dialog', { name: 'Black wins' }, { timeout: 5_000 }))
+    expect(dialog.getByText('White ran out of time.')).toBeTruthy()
+    expect(dialog.queryByRole('button', { name: 'Undo last move' })).toBeNull()
+    expect(clocks()).toEqual(['4:50', '0:00.0'])
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true)
+    // Play again: the same time.
+    await userEvent.setup().click(dialog.getByRole('button', { name: 'Play again' }))
+    await waitFor(() => expect(clocks()).toEqual(['5:00', '5:00']))
+  })
+
+  it('turns nothing round against the computer, and has no clock', async () => {
+    window.history.replaceState(null, '', '/play/?new=computer')
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    const dialog = within(screen.getByRole('dialog', { name: 'New game' }))
+    // Who to play was chosen already, under Play.
+    expect(dialog.queryByRole('radio', { name: /friend/i })).toBeNull()
+    await user.click(dialog.getByRole('button', { name: 'Start game' }))
+    expect(boardClasses()).not.toContain('board--facing')
+    expect(document.querySelector('.player-bar--across')).toBeNull()
+    expect(clocks()).toEqual([])
   })
 })

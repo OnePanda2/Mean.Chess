@@ -1,7 +1,40 @@
+import { useEffect, useState } from 'react'
 import type { Color, Piece, PieceType } from '../engine/index.ts'
 import type { Spoils } from '../app/material.ts'
 import { sideName } from '../app/text.ts'
+import { LOW_MS, clockText, spokenTime } from '../app/timeText.ts'
+import { flagAt, timeLeft, type Clock } from '../online/clock.ts'
 import { PieceImage } from './PieceImage.tsx'
+
+/** A side's time (D-67). The running clock ticks; the others show the time they had left. */
+function ClockFace({ clock, color }: { readonly clock: Clock; readonly color: Color }) {
+  const running = clock.running === color
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const tick = (): void => {
+      setNow(Date.now())
+    }
+    tick()
+    const timer = window.setInterval(tick, 100)
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [running, clock])
+  // Never past the flag: the game ends there (PlayApp).
+  const left = timeLeft(clock, color, running ? Math.min(now, flagAt(clock) ?? now) : now)
+  return (
+    <span
+      role="timer"
+      className={['clock', running ? 'clock--running' : '', left < LOW_MS ? 'clock--low' : '']
+        .filter(Boolean)
+        .join(' ')}
+      aria-label={`${sideName(color)}’s time: ${spokenTime(left)}`}
+    >
+      {clockText(left)}
+    </span>
+  )
+}
 
 /** Pieces in a row, one overlapping group per kind, as other chess apps show them (D-59). */
 function Pieces({ pieces, className }: { readonly pieces: readonly Piece[]; readonly className: string }) {
@@ -43,8 +76,10 @@ export interface PlayerBarProps {
   readonly thinking?: boolean
   /** What the computer just said (D-60), with a key that changes with each new line. */
   readonly speech?: { readonly key: number; readonly text: string } | null
-  /** The player across the table (face to face, D-66): the bar is turned round to face them. */
+  /** The player across the table (two friends face to face, D-67): the bar is turned round to face them. */
   readonly across?: boolean
+  /** Both players' time in a timed game (D-67): this bar shows its side's. */
+  readonly clock?: Clock | null
 }
 
 /**
@@ -62,6 +97,7 @@ export function PlayerBar({
   thinking = false,
   speech = null,
   across = false,
+  clock = null,
 }: PlayerBarProps) {
   const avatar: Piece = { id: `avatar-${color}`, color, type: 'king' }
   const summary = [
@@ -74,7 +110,12 @@ export function PlayerBar({
   return (
     <div
       role="group"
-      className={['player-bar', `player-bar--${place}`, toMove ? 'player-bar--to-move' : '', across ? 'player-bar--across' : '']
+      className={[
+        'player-bar',
+        `player-bar--${place}`,
+        toMove ? 'player-bar--to-move' : '',
+        across ? 'player-bar--across' : '',
+      ]
         .filter(Boolean)
         .join(' ')}
       aria-label={`${name === sideName(color) ? name : `${name}, ${sideName(color)}`}${thinking ? ', thinking' : toMove ? ', to move' : ''}`}
@@ -107,6 +148,7 @@ export function PlayerBar({
           </span>
         </span>
       </span>
+      {clock && <ClockFace clock={clock} color={color} />}
       <span className="player-bar__speech-slot" aria-live="polite">
         {speech && (
           <span key={speech.key} className="player-bar__speech">

@@ -29,6 +29,11 @@ export function outcomeMessage(outcome: Outcome): Message {
         title: `${sideName(outcome.winner)} wins`,
         detail: `${sideName(outcome.winner === 'white' ? 'black' : 'white')} resigned.`,
       }
+    case 'timeout':
+      return {
+        title: `${sideName(outcome.winner)} wins`,
+        detail: `${sideName(outcome.winner === 'white' ? 'black' : 'white')} ran out of time.`,
+      }
     case 'stalemate':
       return { title: 'Draw', detail: 'Stalemate: no legal move, and the king is not in check.' }
     case 'threefold':

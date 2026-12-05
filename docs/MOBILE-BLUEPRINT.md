@@ -490,8 +490,9 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   Kill Shot (the Warlord cut in two, bleeding), keeping B for the Play Store listing only (D-62);
   then the store icon became the same Warlord with devil horns and laser eyes, on plain bone (D-64).
   They also asked for a theme for children: Toybox, in five board colours (D-63), and for two
-  players on one device: Play now offers Play a friend here, where the board turns to face whoever
-  moves next (D-65) or, face to face across a table, the far player's pieces face them (D-66). The founder approved the sounds; vibration is untested
+  players on one device: Play now offers Play a friend here (D-65, D-66). They then asked for one way
+  only: face to face, the board still, every piece turning to face whoever moves next, and a clock
+  for each player chosen before the game (D-67). The founder approved the sounds; vibration is untested
   by them (it is switched off system-wide on their phone). After trying the APK they asked for a game
   screen like the big chess apps': player bars with taken pieces, ‹ › through the game, an Options
   sheet, one fixed screen, and back during a game asking to resign. Built as D-59. Their feedback on

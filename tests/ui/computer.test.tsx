@@ -45,7 +45,6 @@ describe('playing the computer', () => {
     renderPage()
     expect(window.location.search).toBe('') // the request is consumed
     const dialog = screen.getByRole('dialog', { name: 'New game' })
-    expect(within(dialog).getByRole('radio', { name: /The computer/ })).toHaveProperty('checked', true)
     await user.click(within(dialog).getByRole('radio', { name: /^Nice/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Start game' }))
     expect(status().getByText('Your move')).toBeTruthy()
@@ -99,10 +98,10 @@ describe('playing the computer', () => {
 
   it('opens as White when the player takes Black, with the board turned around', async () => {
     const user = userEvent.setup()
+    resumeAgainstComputer(ROYAL_WIN, AUTO_NICE)
     const { container } = renderPage()
     await user.click(button('New game'))
     const dialog = screen.getByRole('dialog', { name: 'New game' })
-    await user.click(within(dialog).getByRole('radio', { name: /The computer/ }))
     await user.click(within(dialog).getByRole('radio', { name: 'Black' }))
     await user.click(within(dialog).getByRole('button', { name: 'Start game' }))
     await computerMoved()
@@ -207,11 +206,12 @@ describe('playing the computer', () => {
     expect(status().getByText('Black to move')).toBeTruthy()
   })
 
-  it('suggests a friend when the link asks for one', () => {
+  it('asks a friend only for the time when the link asks for a friend (D-67)', () => {
     window.history.replaceState(null, '', '/play/?new=friend')
     renderPage()
-    const dialog = screen.getByRole('dialog', { name: 'New game' })
-    expect(within(dialog).getByRole('radio', { name: /A friend/ })).toHaveProperty('checked', true)
+    const dialog = screen.getByRole('dialog', { name: 'Play a friend' })
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Start game' })).toBeTruthy()
   })
 })
 
