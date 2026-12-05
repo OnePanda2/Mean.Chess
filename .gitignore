@@ -33,6 +33,8 @@ Thumbs.db
 
 # Wrangler (Cloudflare) local build output and state
 .wrangler/
+# The end-to-end tests' copy of the server config (playwright.config.ts)
+server/wrangler.e2e.jsonc
 
 # Playwright output
 test-results/

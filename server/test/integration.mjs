@@ -23,7 +23,7 @@ const state = mkdtempSync(join(tmpdir(), 'meanchess-server-test-'))
 const wrangler = join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
 const server = spawn(
   process.execPath,
-  [wrangler, 'dev', '-c', 'server/wrangler.jsonc', '--port', String(PORT), '--persist-to', state, '--var', 'DAILY_SOFT_CAP:6', '--var', 'DAILY_HARD_CAP:7', '--var', 'DAILY_PER_ADDRESS_CAP:20'],
+  [wrangler, 'dev', '-c', 'server/wrangler.jsonc', '--port', String(PORT), '--persist-to', state, '--var', 'DAILY_SOFT_CAP:7', '--var', 'DAILY_HARD_CAP:8', '--var', 'DAILY_PER_ADDRESS_CAP:20'],
   { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
 )
 let output = ''
@@ -139,7 +139,7 @@ await test('a full game: create, join, hello, moves, Royal Slaughter, finished v
   assert.equal(created.you, 'white')
   assert.equal(created.token.length, 43)
   const waiting = await (await fetch(`${BASE}/v1/games/${created.gameId}`)).json()
-  assert.deepEqual(waiting, { status: 'waiting', creatorColor: 'white' })
+  assert.deepEqual(waiting, { status: 'waiting', creatorColor: 'white', time: null })
 
   const white = await connect(created.gameId, ALLOWED)
   const whiteState = await hello(white, created.token)
@@ -167,6 +167,48 @@ await test('a full game: create, join, hello, moves, Royal Slaughter, finished v
   assert.deepEqual(view.result, { winner: 'white', reason: 'royal-slaughter' })
   white.close()
   black.close()
+})
+
+await test('a timed game: the creator’s time, the clock with every move, kept in storage (§10, D-67)', async () => {
+  const time = { minutes: 3, increment: 2 }
+  // From another address: the per-address limit (10 creates a minute) is kept for the capacity test.
+  const created = await (
+    await fetch(`${BASE}/v1/games`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.7' },
+      body: JSON.stringify({ protocol: 1, rules: '0.1', color: 'white', time }),
+    })
+  ).json()
+  const waiting = await (await fetch(`${BASE}/v1/games/${created.gameId}`)).json()
+  assert.deepEqual(waiting, { status: 'waiting', creatorColor: 'white', time })
+  const white = await connect(created.gameId, ALLOWED)
+  assert.deepEqual((await hello(white, created.token)).clock?.control, time)
+  const joined = await (await joinGame(created.gameId)).json()
+  await white.next((e) => e.t === 'state' && e.status === 'active')
+  const black = await connect(created.gameId)
+  await hello(black, joined.token)
+  let last
+  for (const [ply, uci] of ['e2e4', 'e7e5', 'g1f3'].entries()) {
+    const mover = ply % 2 === 0 ? white : black
+    mover.json({ t: 'move', ply, uci, mid: mid() })
+    last = await mover.next((e) => e.t === 'moved' && e.ply === ply + 1)
+  }
+  // Both first moves were free; Nf3 was charged and given 2 s, and Black's clock runs.
+  assert.equal(last.clock.running, 'black')
+  assert.equal(last.clock.ply, 3)
+  assert.ok(last.clock.white > 180_000 && last.clock.white <= 182_000, `White has ${last.clock.white} ms`)
+  assert.equal(typeof last.serverTime, 'number')
+  // A new connection gets the same clock from storage.
+  const again = await connect(created.gameId)
+  assert.deepEqual((await hello(again, created.token)).clock, last.clock)
+  // Resigning stops it.
+  black.json({ t: 'resign' })
+  const ended = await white.next(is('ended'))
+  assert.deepEqual(ended.result, { winner: 'white', reason: 'resignation' })
+  assert.equal(ended.clock.running, null)
+  white.close()
+  black.close()
+  again.close()
 })
 
 await test('joins are idempotent by nonce; a third player is refused', async () => {
@@ -252,7 +294,7 @@ await test('presence: the opponent sees a disconnect, and a claim is refused bef
 })
 
 await test('the daily capacity guard closes new invites at the soft cap with a reopening time', async () => {
-  // Earlier tests created 6 games already today (the soft cap here is 6).
+  // Earlier tests created 7 games already today (the soft cap here is 7).
   // (One request only: the per-address rate limit, 10 creates a minute, would answer 429 next.)
   const answer = await post('/v1/games', { protocol: 1, rules: '0.1' })
   assert.equal(answer.status, 503)

@@ -20,6 +20,7 @@ import {
   type Result,
   type Seat,
   type ServerEvent,
+  type TimeControl,
 } from '../../src/online/index.ts'
 import {
   alarm as roomAlarm,
@@ -49,7 +50,7 @@ export type JoinAnswer = { readonly ok: true; readonly you: Seat } | { readonly 
 
 export type GameInfo =
   | { readonly found: false }
-  | { readonly found: true; readonly status: 'waiting'; readonly creatorColor: Seat }
+  | { readonly found: true; readonly status: 'waiting'; readonly creatorColor: Seat; readonly time: TimeControl | null }
   | { readonly found: true; readonly status: 'active' }
   | {
       readonly found: true
@@ -64,7 +65,7 @@ const COLUMNS: readonly (keyof GameRow)[] = [
   'start_fen', 'current_fen', 'position_keys', 'ply', 'rev', 'draw_offer', 'draw_offers_white', 'draw_offers_black',
   'draw_declined_white', 'draw_declined_black', 'rematch_offer', 'rematch_offers_white', 'rematch_offers_black',
   'rematch_game_id', 'white_absent_since', 'black_absent_since', 'result_winner', 'result_reason', 'created_at',
-  'started_at', 'last_move_at', 'updated_at', 'finished_at', 'expires_at',
+  'started_at', 'last_move_at', 'updated_at', 'finished_at', 'expires_at', 'clock',
 ]
 
 export class GameRoom extends DurableObject<Env> {
@@ -96,6 +97,12 @@ export class GameRoom extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS moves (
       ply INTEGER PRIMARY KEY, uci TEXT NOT NULL, color TEXT NOT NULL, mid TEXT NOT NULL, at INTEGER NOT NULL)`)
     sql.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1')")
+    // Schema 2 (D-67): the clock of a timed game, as JSON. Rooms made before it read as untimed.
+    const version = sql.exec<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'").toArray()[0]?.value
+    if (version === '1') {
+      sql.exec('ALTER TABLE game ADD COLUMN clock TEXT')
+      sql.exec("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -188,9 +195,12 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
-  private async spawnRematch(spawn: { gameId: string; tokenHash: Record<Seat, string> }, from: RoomState): Promise<void> {
+  private async spawnRematch(
+    spawn: { gameId: string; tokenHash: Record<Seat, string>; timeControl: TimeControl | null },
+    from: RoomState,
+  ): Promise<void> {
     const stub = this.env.GAME_ROOM.get(this.env.GAME_ROOM.idFromName(spawn.gameId))
-    await stub.initRematch(spawn.gameId, spawn.tokenHash, from.creatorColor === 'white' ? 'black' : 'white', Date.now())
+    await stub.initRematch(spawn.gameId, spawn.tokenHash, from.creatorColor === 'white' ? 'black' : 'white', Date.now(), spawn.timeControl)
     await this.env.DAILY_CAPACITY.get(this.env.DAILY_CAPACITY.idFromName(new Date().toISOString().slice(0, 10))).take('rematch', '', Date.now())
     log('rematch_created', { gameId: from.id, next: spawn.gameId })
   }
@@ -198,15 +208,21 @@ export class GameRoom extends DurableObject<Env> {
   // ---------------------------------------------------------------------------------------------
   // RPC from the Worker
 
-  async create(gameId: string, color: ColorChoice, tokenHash: string, now: number): Promise<Seat> {
+  async create(gameId: string, color: ColorChoice, tokenHash: string, now: number, timeControl: TimeControl | null = null): Promise<Seat> {
     const seat: Seat = color === 'random' ? ((randomBytes(1)[0] ?? 0) % 2 === 0 ? 'white' : 'black') : color
-    await this.apply(createRoom({ id: gameId, creatorColor: seat, creatorTokenHash: tokenHash, now }), null)
+    await this.apply(createRoom({ id: gameId, creatorColor: seat, creatorTokenHash: tokenHash, now, timeControl }), null)
     log('game_created', { gameId })
     return seat
   }
 
-  async initRematch(gameId: string, tokenHash: Record<Seat, string>, creatorColor: Seat, now: number): Promise<void> {
-    await this.apply(createRematchRoom({ id: gameId, tokenHash, creatorColor, now }), null)
+  async initRematch(
+    gameId: string,
+    tokenHash: Record<Seat, string>,
+    creatorColor: Seat,
+    now: number,
+    timeControl: TimeControl | null = null,
+  ): Promise<void> {
+    await this.apply(createRematchRoom({ id: gameId, tokenHash, creatorColor, now, timeControl }), null)
   }
 
   async join(joinNonce: string, tokenHash: string, now: number): Promise<JoinAnswer> {
@@ -222,7 +238,9 @@ export class GameRoom extends DurableObject<Env> {
   info(): GameInfo {
     const room = this.load()
     if (!room) return { found: false }
-    if (room.status === 'waiting') return { found: true, status: 'waiting', creatorColor: room.creatorColor }
+    if (room.status === 'waiting') {
+      return { found: true, status: 'waiting', creatorColor: room.creatorColor, time: room.clock?.control ?? null }
+    }
     if (room.status === 'active') return { found: true, status: 'active' }
     return {
       found: true,

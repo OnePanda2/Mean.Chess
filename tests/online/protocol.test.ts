@@ -130,6 +130,25 @@ describe('server events (§7)', () => {
     for (const event of events) expect(parseServerEvent(encode(event))).toEqual({ ok: true, event })
   })
 
+  it('accepts timed games’ clocks, and events from servers without them (§10)', () => {
+    const clock = { control: { minutes: 10, increment: 5 }, white: 595_000, black: 600_000, running: 'black', since: 9, ply: 3 }
+    const moved = { t: 'moved', rev: 4, ply: 3, uci: 'g1f3', by: 'white', mid: MID, fen: 'x', result: null }
+    for (const event of [{ ...state, clock }, { ...state, clock: null }, { ...moved, clock, serverTime: 9 }, moved]) {
+      expect(parseServerEvent(JSON.stringify(event))).toEqual({ ok: true, event })
+    }
+    const ended = { t: 'ended', rev: 5, result: { winner: 'black', reason: 'timeout' }, clock: { ...clock, running: null } }
+    expect(parseServerEvent(JSON.stringify(ended))).toEqual({ ok: true, event: ended })
+    for (const bad of [
+      { ...state, clock: { ...clock, white: -1 } },
+      { ...state, clock: { ...clock, running: 'red' } },
+      { ...state, clock: { ...clock, control: { minutes: 0, increment: 0 } } },
+      { ...moved, clock, serverTime: 'soon' },
+      { ...ended, clock: 'ten minutes' },
+    ]) {
+      expect(parseServerEvent(JSON.stringify(bad))).toEqual({ ok: false })
+    }
+  })
+
   it('ignores event types it does not know', () => {
     expect(parseServerEvent('{"t":"clock","rev":3,"white":1000}')).toEqual({ ok: true, event: null })
   })
@@ -166,6 +185,18 @@ describe('HTTP bodies (§4)', () => {
     expect(parseCreateRequest('{"rules":"0.1"}')).toEqual({ ok: false })
     expect(parseCreateRequest('[1]')).toEqual({ ok: false })
     expect(parseCreateRequest(`{"protocol":1,"rules":"0.1","pad":"${'x'.repeat(MAX_MESSAGE_BYTES)}"}`)).toEqual({ ok: false })
+  })
+
+  it('takes the time chosen by the one who invites, within the limits (§10, D-67)', () => {
+    const body = { protocol: 1, rules: '0.1', color: 'white' }
+    expect(parseCreateRequest(JSON.stringify({ ...body, time: { minutes: 15, increment: 10, extra: 1 } }))).toEqual({
+      ok: true,
+      body: { ...body, time: { minutes: 15, increment: 10 } },
+    })
+    expect(parseCreateRequest(JSON.stringify({ ...body, time: null }))).toEqual({ ok: true, body })
+    for (const time of [{ minutes: 0, increment: 0 }, { minutes: 61, increment: 0 }, { minutes: 10, increment: 31 }, { minutes: 1.5, increment: 0 }, '10+5']) {
+      expect(parseCreateRequest(JSON.stringify({ ...body, time }))).toEqual({ ok: false })
+    }
   })
 
   it('parses join requests', () => {

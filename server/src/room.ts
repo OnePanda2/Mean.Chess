@@ -20,6 +20,7 @@ import {
 import {
   CLAIM_AFTER_MS,
   FINISHED_RETENTION_MS,
+  FIRST_MOVE_MS,
   IDLE_ABANDON_MS,
   MAX_DRAW_OFFERS,
   MAX_PLY,
@@ -27,8 +28,15 @@ import {
   OLDEST_SUPPORTED_PROTOCOL,
   PROTOCOL_VERSION,
   WAITING_EXPIRY_MS,
+  clockAfterMove,
+  flagAt,
+  flagFallen,
+  isClock,
+  newClock,
   opponentOf,
+  stopClock,
   type ClientMessage,
+  type Clock,
   type EndReason,
   type ErrorCode,
   type GameStatus,
@@ -37,6 +45,7 @@ import {
   type Seat,
   type ServerEvent,
   type StateEvent,
+  type TimeControl,
 } from '../../src/online/index.ts'
 
 export interface MoveRow {
@@ -79,6 +88,8 @@ export interface RoomState {
   readonly connected: PerSeat<boolean>
   readonly statsReceived: PerSeat<boolean>
   readonly result: Result | null
+  /** Both players' time, when the one who invited chose a time (§10, D-67); null: no clock. */
+  readonly clock: Clock | null
   readonly createdAt: number
   readonly startedAt: number | null
   readonly lastMoveAt: number | null
@@ -103,10 +114,14 @@ export interface Effects {
   /** The room is gone: delete all its storage and close every socket (code 4410). */
   readonly deleteAll: boolean
   /** A rematch was accepted: create this game (adapter: a new room with these seat hashes). */
-  readonly spawnRematch: { readonly gameId: string; readonly tokenHash: PerSeat<string> } | null
+  readonly spawnRematch: {
+    readonly gameId: string
+    readonly tokenHash: PerSeat<string>
+    readonly timeControl: TimeControl | null
+  } | null
   /** Accepted `stats` messages, for metrics only. */
   readonly stats: { readonly seat: Seat; readonly rtt50: number; readonly rtt95: number; readonly reconnects: number } | null
-  /** When the alarm should next fire (mirrors `expiresAt`); null when the room is deleted. */
+  /** When the alarm should next fire (`expiresAt`, or sooner for a clock); null when the room is deleted. */
   readonly alarmAt: number | null
 }
 
@@ -122,8 +137,33 @@ const noEffects = (state: RoomState): Effects => ({
   deleteAll: false,
   spawnRematch: null,
   stats: null,
-  alarmAt: state.expiresAt,
+  alarmAt: nextAlarm(state),
 })
+
+/** A timed game's first-move deadline (§10): White's a minute after the start, then Black's. */
+function firstMoveDeadline(state: RoomState): number | null {
+  if (state.status !== 'active' || !state.clock || state.moves.length >= 2) return null
+  const from = state.moves.length === 0 ? state.startedAt : state.lastMoveAt
+  return from === null ? null : from + FIRST_MOVE_MS
+}
+
+/** The next moment something is due: the side to move's flag, a first move, or the room's expiry. */
+function nextAlarm(state: RoomState): number {
+  const flag = state.status === 'active' && state.clock ? flagAt(state.clock) : null
+  return Math.min(state.expiresAt, flag ?? Infinity, firstMoveDeadline(state) ?? Infinity)
+}
+
+/**
+ * A timed game whose time is up, checked before anything else happens: the side to move's flag has
+ * fallen (a loss, R7), or a first move never came (aborted). Null when neither.
+ */
+function overdue(state: RoomState, now: number): Step | null {
+  if (state.status !== 'active' || !state.clock) return null
+  const loser = flagFallen(state.clock, now)
+  if (loser) return endWith(state, { winner: opponentOf(loser), reason: 'timeout' }, now)
+  const deadline = firstMoveDeadline(state)
+  return deadline !== null && now >= deadline ? endWith(state, { winner: null, reason: 'aborted' }, now) : null
+}
 
 function step(state: RoomState, partial: Partial<Effects> = {}): Step {
   return { state, effects: { ...noEffects(state), ...partial } }
@@ -148,6 +188,7 @@ export function createRoom(input: {
   readonly creatorColor: Seat
   readonly creatorTokenHash: string
   readonly now: number
+  readonly timeControl?: TimeControl | null
 }): Step {
   const start = startingPosition()
   const state: RoomState = {
@@ -173,6 +214,7 @@ export function createRoom(input: {
     connected: both(false),
     statsReceived: both(false),
     result: null,
+    clock: input.timeControl ? newClock(input.timeControl, input.now) : null,
     createdAt: input.now,
     startedAt: null,
     lastMoveAt: null,
@@ -189,12 +231,15 @@ export function createRematchRoom(input: {
   readonly tokenHash: PerSeat<string>
   readonly creatorColor: Seat
   readonly now: number
+  /** The same time as the game before. */
+  readonly timeControl?: TimeControl | null
 }): Step {
   const { state } = createRoom({
     id: input.id,
     creatorColor: input.creatorColor,
     creatorTokenHash: input.tokenHash[input.creatorColor],
     now: input.now,
+    timeControl: input.timeControl ?? null,
   })
   return step(
     { ...state, status: 'active', tokenHash: input.tokenHash, startedAt: input.now, expiresAt: input.now + IDLE_ABANDON_MS },
@@ -231,6 +276,8 @@ export function join(state: RoomState, input: { readonly joinNonce: string; read
     startedAt: input.now,
     updatedAt: input.now,
     expiresAt: input.now + IDLE_ABANDON_MS,
+    // White's minute for a first move starts now: players see it counted from `since` (§10).
+    clock: state.clock && { ...state.clock, since: input.now },
   }
   return { ok: true, seat, step: step(next, { save: true, events: stateToAll(next, input.now) }) }
 }
@@ -292,6 +339,9 @@ export interface MessageContext {
 
 /** Handles one parsed message from an authenticated seat. Never throws for bad input: it rejects. */
 export function handleMessage(state: RoomState, message: Exclude<ClientMessage, { t: 'hello' }>, context: MessageContext): Step {
+  // Time that ran out settles the game before the message counts: a move after the flag isn't played.
+  const late = overdue(state, context.now)
+  if (late) return late
   switch (message.t) {
     case 'move':
       return move(state, message, context)
@@ -337,7 +387,7 @@ function move(state: RoomState, message: { readonly ply: number; readonly uci: s
     const row = state.moves[playedAt]
     if (row && playedAt === state.moves.length - 1) {
       return step(state, {
-        events: [{ to: 'sender', event: { t: 'moved', rev: state.rev, ply: playedAt + 1, uci: row.uci, by: seat, mid: row.mid, fen: state.currentFen, result: state.result } }],
+        events: [{ to: 'sender', event: { t: 'moved', rev: state.rev, ply: playedAt + 1, uci: row.uci, by: seat, mid: row.mid, fen: state.currentFen, result: state.result, ...clockFields(state.clock, now) } }],
       })
     }
     return step(state, { events: [{ to: 'sender', event: stateEvent(state, seat, now) }] })
@@ -361,9 +411,11 @@ function move(state: RoomState, message: { readonly ply: number; readonly uci: s
   // Keep only the keys since the last irreversible move: earlier positions can never recur.
   const keys = position.halfmoveClock === 0 ? [positionKey(position)] : engine.keys
   const fen = toMeanFen(position)
+  const clock = state.clock && clockAfterMove(state.clock, seat, now)
   const events: Outbound[] = []
   let rev = state.rev + 1
-  events.push({ to: 'all', event: { t: 'moved', rev, ply: moves.length, uci: message.uci, by: seat, mid: message.mid, fen, result } })
+  const moved = { t: 'moved', rev, ply: moves.length, uci: message.uci, by: seat, mid: message.mid, fen, result } as const
+  events.push({ to: 'all', event: { ...moved, ...clockFields(clock && result ? stopClock(clock, now) : clock, now) } })
   // A move by the player who was offered a draw declines it (§6, "Draw offers").
   let drawOffer = state.drawOffer
   let drawDeclinedAt = state.drawDeclinedAt
@@ -384,6 +436,7 @@ function move(state: RoomState, message: { readonly ply: number; readonly uci: s
     lastMoveAt: now,
     updatedAt: now,
     expiresAt: now + IDLE_ABANDON_MS,
+    clock,
   }
   const next = result ? finish(base, result, now) : base
   return step(next, { save: true, newMoves: [row], events })
@@ -400,12 +453,19 @@ function finish(state: RoomState, result: Result, now: number): RoomState {
     finishedAt: now,
     updatedAt: now,
     expiresAt: now + FINISHED_RETENTION_MS,
+    clock: state.clock && stopClock(state.clock, now),
   }
 }
 
 function endWith(state: RoomState, result: Result, now: number): Step {
   const next = finish({ ...state, rev: state.rev + 1 }, result, now)
-  return step(next, { save: true, events: [{ to: 'all', event: { t: 'ended', rev: next.rev, result } }] })
+  const clock = next.clock ? { clock: next.clock } : {}
+  return step(next, { save: true, events: [{ to: 'all', event: { t: 'ended', rev: next.rev, result, ...clock } }] })
+}
+
+/** What a `moved` event adds for a timed game: the clock, and the server's time to read it by. */
+function clockFields(clock: Clock | null, now: number): { readonly clock?: Clock; readonly serverTime?: number } {
+  return clock ? { clock, serverTime: now } : {}
 }
 
 function drawOffer(state: RoomState, { seat, now }: MessageContext): Step {
@@ -501,7 +561,8 @@ function rematchAnswer(state: RoomState, accept: boolean, { seat, now, newGameId
     to,
     event: { t: 'rematch', rev: next.rev, offeredBy: null, declinedBy: null, next: { gameId: newGameId, you: opponentOf(to) } },
   }))
-  return step(next, { save: true, events, spawnRematch: { gameId: newGameId, tokenHash: { white: black, black: white } } })
+  const spawnRematch = { gameId: newGameId, tokenHash: { white: black, black: white }, timeControl: state.clock?.control ?? null }
+  return step(next, { save: true, events, spawnRematch })
 }
 
 function stats(state: RoomState, message: { readonly rtt50: number; readonly rtt95: number; readonly reconnects: number }, { seat }: MessageContext): Step {
@@ -515,6 +576,8 @@ function stats(state: RoomState, message: { readonly rtt50: number; readonly rtt
 
 /** The alarm fired. Each deadline is re-checked: a handler whose deadline no longer applies does nothing. */
 export function alarm(state: RoomState, now: number): Step {
+  const late = overdue(state, now)
+  if (late) return late
   if (state.status === 'waiting' && now >= state.createdAt + WAITING_EXPIRY_MS) {
     return { state, effects: { ...noEffects(state), deleteAll: true, alarmAt: null } }
   }
@@ -556,6 +619,7 @@ export function stateEvent(state: RoomState, you: Seat, now: number): StateEvent
     claimableAt: claimableAt(state, you),
     result: state.result,
     serverTime: now,
+    clock: state.clock,
   }
 }
 
@@ -598,6 +662,8 @@ export interface GameRow {
   readonly black_absent_since: number | null
   readonly result_winner: Seat | null
   readonly result_reason: EndReason | null
+  /** The clock as JSON (schema 2); null for a game without one. */
+  readonly clock: string | null
   readonly created_at: number
   readonly started_at: number | null
   readonly last_move_at: number | null
@@ -634,6 +700,7 @@ export function toRow(state: RoomState): GameRow {
     black_absent_since: state.absentSince.black,
     result_winner: state.result?.winner ?? null,
     result_reason: state.result?.reason ?? null,
+    clock: state.clock ? JSON.stringify(state.clock) : null,
     created_at: state.createdAt,
     started_at: state.startedAt,
     last_move_at: state.lastMoveAt,
@@ -677,11 +744,23 @@ export function fromRow(row: GameRow, moves: readonly MoveRow[]): RoomState {
     connected: both(false),
     statsReceived: both(false),
     result: row.result_reason ? { winner: row.result_winner, reason: row.result_reason } : null,
+    clock: clockFrom(row.clock),
     createdAt: row.created_at,
     startedAt: row.started_at,
     lastMoveAt: row.last_move_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,
     expiresAt: row.expires_at,
+  }
+}
+
+/** A stored clock; anything unreadable (or a row from before clocks) is no clock. */
+function clockFrom(text: string | null | undefined): Clock | null {
+  if (!text) return null
+  try {
+    const value: unknown = JSON.parse(text)
+    return isClock(value) ? value : null
+  } catch {
+    return null
   }
 }
