@@ -21,7 +21,7 @@
   "vars": {
     "ENVIRONMENT": "production",
     "ONLINE_ENABLED": "true",
-    "ALLOWED_ORIGINS": "https://meanchess.siddheshthapa.com",
+    "ALLOWED_ORIGINS": "https://meanchess.siddheshthapa.com,https://localhost",
     "DAILY_SOFT_CAP": "80",
     "DAILY_HARD_CAP": "100",
     "DAILY_PER_ADDRESS_CAP": "20"
