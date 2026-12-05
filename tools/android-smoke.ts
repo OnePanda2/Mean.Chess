@@ -220,7 +220,13 @@ async function launch(): Promise<void> {
 }
 
 const pathOf = () => page().evaluate<string>('location.pathname')
-const pressBack = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+/** Presses Android's back button once the page listens for it (src/platform/index.ts marks that). */
+async function pressBack(): Promise<void> {
+  await waitFor('the page to listen for back', async () =>
+    (await page().evaluate<boolean>(`document.documentElement.dataset.back === 'ready'`)) ? true : null,
+  )
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+}
 const dialogOpen = () => page().evaluate<boolean>(`document.querySelector('[role="dialog"]') !== null`)
 
 /** Loads a page and waits until the new document (not the one being left) is ready. */
@@ -446,7 +452,7 @@ await step('game screen: the Options sheet, closed by back', async () => {
   if (sheet.opacity !== '1' || sheet.top < 0 || sheet.top > sheet.screen - 200 || sheet.buttons !== 5) {
     throw new Error(`the sheet is not on screen: ${JSON.stringify(sheet)}`)
   }
-  pressBack()
+  await pressBack()
   await waitFor('the sheet to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   const path = await pathOf()
   if (path !== '/play/index.html') throw new Error(`left the page instead: ${path}`)
@@ -454,13 +460,13 @@ await step('game screen: the Options sheet, closed by back', async () => {
 })
 
 await step('game screen: back during a game asks before resigning', async () => {
-  pressBack()
+  await pressBack()
   const title = await waitFor('the resign question', () => page().evaluate<string | null>(`document.querySelector('[role="dialog"] h2')?.textContent ?? null`), 10_000)
   if (!title.includes('Resign')) throw new Error(`asked: ${title}`)
   await sleep(400)
   await shot('03d-back-asks-to-resign')
   // Back again keeps playing: the question closes and the game goes on.
-  pressBack()
+  await pressBack()
   await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   const over = await page().evaluate<boolean>(`document.querySelectorAll('.end-badge').length > 0`)
   if (over) throw new Error('the game ended')
@@ -475,7 +481,7 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   )
   if (asked !== 'Welcome back') throw new Error(`asked: ${asked}`)
   // Back closes the question and stays on the welcome page.
-  pressBack()
+  await pressBack()
   await waitFor('the question to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   // Play now offers the unfinished game too, last (D-61); back closes that as well.
   const offered = await choosePlay()
@@ -484,7 +490,7 @@ await step('game screen: ← goes home, which asks Welcome back', async () => {
   }
   await sleep(500)
   await shot('03f-play-choices')
-  pressBack()
+  await pressBack()
   await waitFor('the choices to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   return `home; "${asked}", closed by back on ${await pathOf()}; Play offers ${offered}`
 })
@@ -536,7 +542,7 @@ await step('a friend on this device: only the time, then every piece turns to fa
   await playComputerOpening()
   await follow('header a[aria-label="Home"]', '', '/')
   if (await dialogOpen()) {
-    pressBack()
+    await pressBack()
     await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   }
   return `offered ${offered}; ${started}; pieces turned for Black (${forBlack.rotate}) and back; board still at ${forWhite.corner}; clocks ${before} → ${after}`
@@ -663,7 +669,7 @@ await step('settings: sound and vibration switches', async () => {
 })
 
 await step('back button: closes the dialog first', async () => {
-  pressBack()
+  await pressBack()
   await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   const path = await pathOf()
   if (path !== '/play/index.html') throw new Error(`left the page instead: ${path}`)
@@ -825,12 +831,12 @@ await step('back button: back a page, then out of the app from the welcome page'
   await follow('[role="dialog"] a', 'Play the computer', '/play/index.html')
   // A first visit opens the New game dialog; back closes it before leaving the page.
   if (await dialogOpen()) {
-    pressBack()
+    await pressBack()
     await waitFor('the dialog to close', async () => ((await dialogOpen()) ? null : true), 10_000)
   }
-  pressBack()
+  await pressBack()
   const welcome = await waitForPath(WELCOME)
-  pressBack()
+  await pressBack()
   await waitFor('the app to close', () => (appInFront() ? null : true), 10_000)
   return `play → ${welcome} → closed`
 })

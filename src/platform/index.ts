@@ -125,5 +125,10 @@ export function startPlatform(): void {
   document.documentElement.dataset.platform = 'app'
   markSession()
   startAds()
-  run((module) => module.listenForBack(onBack))
+  // The marker tells the Android smoke test (tools/android-smoke.ts) that back presses now reach the page.
+  run((module) =>
+    module.listenForBack(onBack).then(() => {
+      document.documentElement.dataset.back = 'ready'
+    }),
+  )
 }
