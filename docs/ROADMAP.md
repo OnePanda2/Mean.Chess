@@ -52,7 +52,13 @@ no more pointing out winning royal moves (D-46).
 - On 4 December 2026, **the Android app's first build ran in an emulator**: offline play, the computer,
   saved games across restarts and updates, every page reachable (milestone A,
   [MOBILE-BLUEPRINT.md](MOBILE-BLUEPRINT.md) §6).
-- Next: native touches, icon, sounds and ads (milestone B), then the store build and the 14-day closed
+- Milestone B (December 2026): Android's back button and haptics, the icon (D-62,
+  D-64), sounds, ads with the consent form, Toybox in five colours (D-63), the computer's lines and
+  Hint (D-60, D-61), clocks for friend and online games (D-67), Settings → About, the Support page and
+  the app's privacy page (B5, B9).
+- 6 December 2026: the version became 1.0.0; the signed release build (C1), the Play listing's
+  pictures and text (C3, C4), and the online game screen in the same layout as the computer game.
+- Next: the founder's Play Console account and AdMob IDs, the first upload, then the 14-day closed
   test.
 
 The founder's decisions of 26 October 2026 (M1–M21, [MOBILE-BLUEPRINT.md](MOBILE-BLUEPRINT.md)):
