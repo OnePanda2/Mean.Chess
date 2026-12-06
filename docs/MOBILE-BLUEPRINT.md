@@ -513,13 +513,23 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   from package.json and its build number from `-PmeanchessBuild` (C1's release run sets it). The
   counters (`src/app/counters.ts`) count the five moments of §5.14, one visit in four, with the
   platform; the game server records the platform once `milestone-b` reaches `main`. The privacy text
-  waits for the founder's approval (§6.3). Still to do: the same layout for the online game screen
-  once D-59 to D-61 are approved.
+  waits for the founder's approval (§6.3). **Later the same day:** the online game screen in the same
+  layout (D-59): the board between the two bars with their clocks, the turn line or a notice under
+  it, and Options, Resign, Offer draw (Cancel game before the second move) and ‹ › in the toolbar;
+  the Options sheet has the game's code, Rules and the moves. On a computer the result, the notices
+  and Rematch sit at the top of the panel, where they show without scrolling. Android's back button
+  closes the sheet first, then offers to resign.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 
-- **C1 Android release pipeline:** `.github/workflows/mobile-android.yml` on tags `v*` or a manual
-  run:
+- **C1 Android release pipeline:** built 6 December 2026 as `.github/workflows/android-release.yml`
+  (a manual run from the Actions tab, or a tag `v*`): checks the AdMob repository variables, decodes
+  the upload key from the four secrets (runbook §5), runs lint and the tests, builds with the real ad
+  units, then `bundleRelease assembleRelease` signed by the upload key, with the run number as the
+  build number. It checks both signatures and uploads `mean-chess-<version>-build<n>.aab` and `.apk`
+  as one artifact. A manual run can choose **test** ads (files end `-TEST-ADS`; never for Play) to
+  try a release build before AdMob is set up. The upload to Play (step 5) waits for runbook §2.8.
+  The plan was:
   1. `npm ci`, test, `build:app`, `cap sync android`;
   2. write the version and build numbers;
   3. decode the upload keystore from secrets;

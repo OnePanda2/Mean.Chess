@@ -41,6 +41,7 @@ import { BulbIcon, ChevronIcon, FlagIcon, MenuIcon, PlusIcon, UndoIcon } from '.
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
 import { useAppearance } from './appearance.ts'
+import { useCompact } from './compact.ts'
 import { count } from './counters.ts'
 import { endEvent, lineFor, moveEvent, type ChatterEvent } from './chatter.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
@@ -122,38 +123,6 @@ const SPEECH_MS = 4_000
 interface HintAsk {
   readonly game: GameRecord
   readonly move: Move | null
-}
-
-/** Below this width the game fills one screen and the panel becomes the Options sheet (D-59). */
-const COMPACT = '(max-width: 999.98px)'
-
-function matches(query: string): boolean {
-  try {
-    return window.matchMedia(query).matches
-  } catch {
-    return false
-  }
-}
-
-/** Whether the page is laid out for a phone (layout.css uses the same width). */
-function useCompact(): boolean {
-  const [compact, setCompact] = useState(() => matches(COMPACT))
-  useEffect(() => {
-    let list: MediaQueryList
-    try {
-      list = window.matchMedia(COMPACT)
-    } catch {
-      return
-    }
-    const update = (): void => {
-      setCompact(list.matches)
-    }
-    list.addEventListener('change', update)
-    return () => {
-      list.removeEventListener('change', update)
-    }
-  }, [])
-  return compact
 }
 
 /** Who sits behind each side of the board, as the bars above and below it name them. */

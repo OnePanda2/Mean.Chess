@@ -2,8 +2,8 @@ import { opponentOf, type Result, type Seat } from '../../online/index.ts'
 
 const seatName = (seat: Seat): string => (seat === 'white' ? 'White' : 'Black')
 
-/** How an online game ended, in words (ONLINE-PROTOCOL.md §7). */
-export function resultText(result: Result, you: Seat | null): string {
+/** How an online game ended: "You win!" or "You lose." when you played, and the reason (ONLINE-PROTOCOL.md §7). */
+export function resultParts(result: Result, you: Seat | null): { title: string | null; line: string } {
   const winner = result.winner ? seatName(result.winner) : null
   const by: Record<Result['reason'], string> = {
     'royal-capture': `${winner ?? ''} wins by Royal Capture.`,
@@ -22,6 +22,12 @@ export function resultText(result: Result, you: Seat | null): string {
     'move-limit': 'Draw: the move limit was reached.',
   }
   const line = by[result.reason]
-  if (!you || !result.winner) return line
-  return `${result.winner === you ? 'You win! ' : 'You lose. '}${line}`
+  if (!you || !result.winner) return { title: null, line }
+  return { title: result.winner === you ? 'You win!' : 'You lose.', line }
+}
+
+/** How an online game ended, in one sentence. */
+export function resultText(result: Result, you: Seat | null): string {
+  const { title, line } = resultParts(result, you)
+  return title ? `${title} ${line}` : line
 }

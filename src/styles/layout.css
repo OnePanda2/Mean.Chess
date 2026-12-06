@@ -789,6 +789,20 @@
     color: var(--gold);
   }
 
+  /* On a phone the bars already show whose move it is: a notice under the board takes the line's
+     place, and the board gives up a little room on small phones so the notice's buttons show. */
+  .play__info:has(.banner) > .online__status:not(.online__status--over) {
+    display: none;
+  }
+
+  .play--online .play__board:has(.play__info .banner) {
+    --line: 112px;
+  }
+
+  .play__info .banner .button {
+    flex: 1 1 auto;
+  }
+
   .play__info .scenario-card {
     width: 100%;
     padding: 10px 12px;
@@ -1815,4 +1829,21 @@ button.welcome-card {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 600;
+}
+
+/* The game's result, centred over Rematch and New game like the computer game's. */
+.online__status--over {
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.online__result-line {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
 }

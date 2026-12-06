@@ -152,6 +152,15 @@ export function PlusIcon() {
   )
 }
 
+/** Call off an online game before it really starts. */
+export function CrossIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** Leave the game screen for the home page (the game is kept). */
 export function BackIcon() {
   return (

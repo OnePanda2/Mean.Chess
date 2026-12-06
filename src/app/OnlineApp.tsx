@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { analyze, currentPosition, importGame, type GameRecord } from '../engine/index.ts'
 import { Board } from '../components/Board.tsx'
 import { Footer, TopBar } from '../components/Chrome.tsx'
+import { ChevronIcon, CrossIcon, FlagIcon, HalfIcon, MenuIcon } from '../components/Icons.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { PromotionDialog } from '../components/PromotionDialog.tsx'
@@ -21,18 +22,20 @@ import {
   type TimeControl,
 } from '../online/index.ts'
 import { useAppearance } from './appearance.ts'
+import { useCompact } from './compact.ts'
 import { count } from './counters.ts'
 import { createState } from './gameState.ts'
+import { useHistory } from './history.ts'
 import { materialLead, spoilsOf } from './material.ts'
 import { DEFAULT_TIME_CONTROL, loadTimeControl, saveTimeControl } from './storage.ts'
 import { spokenControl } from './timeText.ts'
 import { createGame, gameInfo, joinGame, loadSeat, onlineAvailable, pruneSeats, saveSeat, type GameInfo, type SeatGrant } from './online/api.ts'
 import { OFFER_COMPUTER_AFTER_MS, finishAgainstComputer } from './online/handoff.ts'
-import { resultText } from './online/text.ts'
+import { resultParts, resultText } from './online/text.ts'
 import { useOnlineGame } from './online/useOnlineGame.ts'
 import { themeById } from './themes.ts'
 import { inviteLink, pageHref } from './pages.ts'
-import { canShare, share } from '../platform/index.ts'
+import { canShare, setBackHandler, share } from '../platform/index.ts'
 
 const seatName = (seat: Seat): string => (seat === 'white' ? 'White' : 'Black')
 
@@ -63,6 +66,8 @@ function showGame(gameId: string): void {
 export function OnlineApp() {
   const [appearance, setAppearance] = useAppearance()
   const [themeOpen, setThemeOpen] = useState(false)
+  const [inGame, setInGame] = useState(false)
+  const onInGame = useCallback((value: boolean) => setInGame(value), [])
   const [screen, setScreen] = useState<Screen>(() => {
     const gameId = gameIdFromUrl()
     if (!gameId) return { kind: 'home' }
@@ -106,7 +111,14 @@ export function OnlineApp() {
   }
 
   return (
-    <Page onTheme={() => setThemeOpen(true)} appearance={appearance} themeOpen={themeOpen} setAppearance={setAppearance} closeTheme={() => setThemeOpen(false)}>
+    <Page
+      onTheme={() => setThemeOpen(true)}
+      appearance={appearance}
+      themeOpen={themeOpen}
+      setAppearance={setAppearance}
+      closeTheme={() => setThemeOpen(false)}
+      inGame={inGame && screen.kind === 'playing'}
+    >
       {screen.kind === 'home' && <HomeScreen onPlaying={(grant) => setScreen({ kind: 'playing', grant })} onFull={(reopensAt) => setScreen({ kind: 'full', reopensAt })} />}
       {screen.kind === 'loading' && <p className="muted">Opening the game…</p>}
       {screen.kind === 'invited' && (
@@ -123,6 +135,7 @@ export function OnlineApp() {
           key={screen.grant.gameId}
           grant={screen.grant}
           animate={appearance.animations}
+          onInGame={onInGame}
           onNextGame={(grant) => {
             saveSeat(grant)
             showGame(grant.gameId)
@@ -161,6 +174,7 @@ function Page({
   themeOpen,
   setAppearance,
   closeTheme,
+  inGame = false,
 }: {
   readonly children: React.ReactNode
   readonly onTheme: () => void
@@ -168,14 +182,19 @@ function Page({
   readonly themeOpen: boolean
   readonly setAppearance: ReturnType<typeof useAppearance>[1]
   readonly closeTheme: () => void
+  /** A game is on screen: the page is laid out as the play page's game screen (D-59). */
+  readonly inGame?: boolean
 }) {
+  const compact = useCompact()
   return (
     <PieceStyleContext value={themeById(appearance.theme).pieceStyle}>
-      <TopBar current="play" onTheme={onTheme} />
-      <main id="main" className="online">
-        {children}
-      </main>
-      <Footer />
+      <div className={inGame ? 'play-page' : undefined}>
+        <TopBar current="play" onTheme={onTheme} game={inGame && compact} />
+        <main id="main" className={inGame ? 'play-main' : 'online'}>
+          {children}
+        </main>
+        <Footer />
+      </div>
       {themeOpen && <ThemeDialog appearance={appearance} onChange={setAppearance} onClose={closeTheme} />}
     </PieceStyleContext>
   )
@@ -402,18 +421,37 @@ function FinishedView({ game, result, gameId, animate }: { readonly game: GameRe
 /** Games already counted on this page (§5.14): each player counts a game once, as it begins. */
 const countedGames = new Set<string>()
 
-function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant; readonly animate: boolean; readonly onNextGame: (grant: SeatGrant) => void }) {
+function GameScreen({
+  grant,
+  animate,
+  onNextGame,
+  onInGame,
+}: {
+  readonly grant: SeatGrant
+  readonly animate: boolean
+  readonly onNextGame: (grant: SeatGrant) => void
+  /** Whether the game itself is on screen (not the invite): the page then becomes the game screen. */
+  readonly onInGame: (inGame: boolean) => void
+}) {
   const online = useOnlineGame({ gameId: grant.gameId, token: grant.token, you: grant.you })
   const { state, meta, you } = online
+  const compact = useCompact()
+  const history = useHistory(state.game, state.transition)
   const position = currentPosition(state.game)
-  const analysis = useMemo(() => analyze(position), [position])
-  const spoils = useMemo(() => spoilsOf(state.game), [state.game])
+  const shown = history.position
+  const analysis = useMemo(() => analyze(shown), [shown])
+  const spoils = useMemo(() => spoilsOf(state.game, history.ply), [state.game, history.ply])
   // The server's clock, read by this device's time: the display is cosmetic, the server decides (§10).
   const clock = useMemo(
     () => (meta.clock ? { ...meta.clock, since: meta.clock.since - meta.clockOffset } : null),
     [meta.clock, meta.clockOffset],
   )
   const [confirmResign, setConfirmResign] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const sheetOpen = compact && sheet
+  const optionsButton = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
   const [now, setNow] = useState(() => Date.now())
   const [copied, setCopied] = useState(false)
   // "Keep waiting" puts the computer offer off for another spell.
@@ -436,7 +474,47 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
     if (next) onNextGame({ gameId: next.gameId, you: next.you, token: grant.token })
   }, [next, grant.token, onNextGame])
 
-  if (online.connection === 'closed' && online.closeReason && online.closeReason !== 'stopped') {
+  // The game screen as on the play page (D-59): on phones it fills one screen and never scrolls away.
+  const closed = online.connection === 'closed' && online.closeReason !== null && online.closeReason !== 'stopped'
+  const inGame = !closed && (meta.status === 'active' || meta.status === 'finished')
+  useEffect(() => {
+    onInGame(inGame)
+    if (!inGame) return
+    document.documentElement.classList.add('game-screen')
+    return () => {
+      document.documentElement.classList.remove('game-screen')
+      onInGame(false)
+    }
+  }, [inGame, onInGame])
+
+  // Android's back button during a game: the sheet closes first, then resigning is asked (D-59).
+  const onBack = useEffectEvent((): boolean => {
+    if (sheetOpen) {
+      setSheet(false)
+      return true
+    }
+    if (meta.status !== 'active' || state.game.moves.length === 0 || confirmResign) return false
+    setConfirmResign(true)
+    return true
+  })
+  useEffect(() => {
+    setBackHandler(() => onBack())
+    return () => {
+      setBackHandler(null)
+    }
+  }, [])
+
+  // The sheet takes the focus while open and gives it back to the Options button.
+  useEffect(() => {
+    if (!sheetOpen) return
+    const button = optionsButton.current
+    panel.current?.querySelector<HTMLElement>('button, [href]')?.focus({ preventScroll: true })
+    return () => {
+      button?.focus({ preventScroll: true })
+    }
+  }, [sheetOpen])
+
+  if (closed) {
     const texts: Record<string, [string, string]> = {
       'not-authenticated': ["You aren't a player in this game", 'This browser no longer holds a seat in it.'],
       'not-found': ['Game not found', "This game doesn't exist, or it has expired."],
@@ -499,122 +577,112 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
     meta.status === 'active' && meta.clock && meta.clock.ply < 2
       ? Math.ceil(Math.min(FIRST_MOVE_MS, Math.max(0, firstMoveLeft)) / 1_000)
       : null
+  const early = state.game.moves.length < 2
+  /** A choice in the Options sheet closes it, so the board is in view again. */
+  const fromSheet = (action: () => void) => () => {
+    setSheet(false)
+    action()
+  }
   const bar = (color: Seat, place: 'top' | 'bottom') => (
     <PlayerBar
       color={color}
       place={place}
       name={color === you ? 'You' : 'Opponent'}
       spoils={spoils[color]}
-      lead={materialLead(position, color)}
+      lead={materialLead(shown, color)}
       toMove={!finished && position.sideToMove === color}
       clock={clock}
     />
   )
-  return (
-    <section className="online__game">
-      <div className="online__board">
-        {bar(opponent, 'top')}
-        <Board
-          position={position}
-          analysis={analysis}
-          selected={state.selected}
-          lastMove={state.game.moves.at(-1) ?? null}
-          flipped={state.flipped}
-          interactive={yourTurn && online.connection === 'open' && !online.pending}
-          transition={state.transition}
-          animate={animate}
-          onSquare={online.onSquare}
-          onDeselect={online.onDeselect}
-        />
-        {bar(you, 'bottom')}
-      </div>
-      <aside className="online__panel card" aria-label="Game status">
-        <p className="hero__eyebrow">
-          Game {formatGameId(grant.gameId)} · you play {seatName(you)}
+  const result = finished && meta.result ? resultParts(meta.result, you) : null
+  const statusText = result ? (
+    result.title ? (
+      <>
+        {result.title}
+        <span className="online__result-line"> {result.line}</span>
+      </>
+    ) : (
+      result.line
+    )
+  ) : yourTurn ? (
+    online.pending ? 'Sending your move…' : 'Your move'
+  ) : (
+    'Their move'
+  )
+  // What is happening in the game, its notices and, once it ends, Rematch: under the board on a
+  // phone, at the top of the panel on a computer, where it shows without scrolling.
+  const info = (
+    <>
+      <p className={`online__status${finished ? ' play__result online__status--over' : ''}`} role="status">
+        {statusText}
+      </p>
+      {firstMoveIn !== null && (
+        <p className="muted small">
+          {yourTurn
+            ? `Make your first move within ${String(firstMoveIn)} s, or the game is cancelled.`
+            : `If they don't make their first move within ${String(firstMoveIn)} s, the game is cancelled.`}
         </p>
-        <p className="online__status" role="status">
-          {finished && meta.result ? resultText(meta.result, you) : yourTurn ? (online.pending ? 'Sending your move…' : 'Your move') : 'Their move'}
-        </p>
-        {firstMoveIn !== null && (
-          <p className="muted">
-            {yourTurn
-              ? `Make your first move within ${String(firstMoveIn)} s, or the game is cancelled.`
-              : `If they don't make their first move within ${String(firstMoveIn)} s, the game is cancelled.`}
-          </p>
-        )}
-        {online.connection === 'reconnecting' && !offerComputer && lostSince !== null && now - lostSince >= RECONNECT_NOTICE_AFTER_MS && (
-          <div className="banner banner--hint">
-            <span>Reconnecting…</span>
-            <button type="button" className="link-button" onClick={online.retryNow}>
-              Retry now
+      )}
+      {online.connection === 'reconnecting' && !offerComputer && lostSince !== null && now - lostSince >= RECONNECT_NOTICE_AFTER_MS && (
+        <div className="banner banner--hint">
+          <span>Reconnecting…</span>
+          <button type="button" className="link-button" onClick={online.retryNow}>
+            Retry now
+          </button>
+        </div>
+      )}
+      {offerComputer && (
+        <div className="banner banner--hint">
+          <span>The game server can't be reached. Your game is safe there and resumes when it's back.</span>
+          <span className="row">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setKeptWaitingAt(Date.now())
+                online.retryNow()
+              }}
+            >
+              Keep waiting
             </button>
-          </div>
-        )}
-        {offerComputer && (
-          <div className="banner banner--hint">
-            <span>The game server can't be reached. Your game is safe there and resumes when it's back.</span>
+            <button type="button" className="button button--primary" onClick={() => finishAgainstComputer(state.game, you)}>
+              Finish this position against the computer
+            </button>
+          </span>
+        </div>
+      )}
+      {opponentAway && (
+        <div className="banner banner--hint">
+          <span>Your opponent left the game.</span>
+          {claimIn !== null && claimIn > 0 && <span> You can claim the game in {claimIn} s.</span>}
+          {claimIn === 0 && (
             <span className="row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setKeptWaitingAt(Date.now())
-                  online.retryNow()
-                }}
-              >
-                Keep waiting
+              <button type="button" className="button button--primary" onClick={() => online.claim('win')}>
+                Claim win
               </button>
-              <button type="button" className="button button--primary" onClick={() => finishAgainstComputer(state.game, you)}>
-                Finish this position against the computer
+              <button type="button" className="button" onClick={() => online.claim('draw')}>
+                Call it a draw
               </button>
             </span>
-          </div>
-        )}
-        {opponentAway && (
-          <div className="banner banner--hint">
-            <span>Your opponent left the game.</span>
-            {claimIn !== null && claimIn > 0 && <span> You can claim the game in {claimIn} s.</span>}
-            {claimIn === 0 && (
-              <span className="row">
-                <button type="button" className="button button--primary" onClick={() => online.claim('win')}>
-                  Claim win
-                </button>
-                <button type="button" className="button" onClick={() => online.claim('draw')}>
-                  Call it a draw
-                </button>
-              </span>
-            )}
-          </div>
-        )}
-        {!finished && meta.drawOffer === opponent && (
-          <div className="banner banner--hint">
-            <span>Your opponent offers a draw.</span>
+          )}
+        </div>
+      )}
+      {!finished && meta.drawOffer === opponent && (
+        <div className="banner banner--hint">
+          <span>Your opponent offers a draw.</span>
+          <span className="row">
             <button type="button" className="button button--primary" onClick={() => online.answerDraw(true)}>
               Accept
             </button>
             <button type="button" className="button" onClick={() => online.answerDraw(false)}>
               Decline
             </button>
-          </div>
-        )}
-        {!finished && meta.drawOffer === you && <p className="muted">Draw offered. Waiting for an answer.</p>}
-        {!finished && (
-          <div className="row">
-            {state.game.moves.length < 2 ? (
-              <button type="button" className="button" onClick={online.abort}>
-                Cancel game
-              </button>
-            ) : (
-              <button type="button" className="button" disabled={meta.drawOffer !== null} onClick={online.offerDraw}>
-                Offer draw
-              </button>
-            )}
-            <button type="button" className="button" onClick={() => setConfirmResign(true)}>
-              Resign
-            </button>
-          </div>
-        )}
-        {finished && (
+          </span>
+        </div>
+      )}
+      {!finished && meta.drawOffer === you && <p className="muted small">Draw offered. Waiting for an answer.</p>}
+      {finished && (
+        <div className="play__after">
           <div className="row">
             {meta.rematch.offeredBy === opponent ? (
               <>
@@ -626,7 +694,12 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
                 </button>
               </>
             ) : (
-              <button type="button" className="button button--primary" disabled={meta.rematch.offeredBy === you || meta.result?.reason === 'aborted'} onClick={online.offerRematch}>
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={meta.rematch.offeredBy === you || meta.result?.reason === 'aborted'}
+                onClick={online.offerRematch}
+              >
                 {meta.rematch.offeredBy === you ? 'Rematch offered' : 'Rematch'}
               </button>
             )}
@@ -634,10 +707,153 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
               New game
             </a>
           </div>
-        )}
-        <MoveList game={state.game} notation={state.notation} />
+        </div>
+      )}
+    </>
+  )
+  return (
+    <section className="play play--online" aria-label="Game">
+      <div className="play__board">
+        {bar(opponent, 'top')}
+        {/* While looking back, a tap on the board returns to the game. */}
+        <div className="play__frame" onClick={history.live ? undefined : history.toLive}>
+          <Board
+            position={shown}
+            analysis={analysis}
+            selected={history.live ? state.selected : null}
+            lastMove={history.lastMove}
+            flipped={state.flipped}
+            interactive={history.live && yourTurn && online.connection === 'open' && !online.pending}
+            transition={history.transition}
+            animate={animate}
+            onSquare={online.onSquare}
+            onDeselect={online.onDeselect}
+          />
+        </div>
+        {bar(you, 'bottom')}
+        <div className="play__info">
+          {!history.live && !compact && (
+            <p className="status-line status-line--history">
+              {history.ply === 0 ? 'The starting position' : `After move ${String(history.ply)} of ${String(state.game.moves.length)}`}
+              <button type="button" className="link-button" onClick={history.toLive}>
+                Back to the game
+              </button>
+            </p>
+          )}
+          {compact && info}
+        </div>
+        <div className="play__toolbar" role="group" aria-label="Game actions">
+          <button
+            ref={optionsButton}
+            type="button"
+            className="toolbar-button play__options"
+            aria-expanded={sheetOpen}
+            aria-controls="game-panel"
+            onClick={() => setSheet(true)}
+          >
+            <MenuIcon />
+            <span>Options</span>
+          </button>
+          {compact && !finished && (
+            <>
+              <button type="button" className="toolbar-button" onClick={() => setConfirmResign(true)}>
+                <FlagIcon />
+                <span>Resign</span>
+              </button>
+              {early ? (
+                <button type="button" className="toolbar-button" onClick={online.abort}>
+                  <CrossIcon />
+                  <span>Cancel game</span>
+                </button>
+              ) : (
+                <button type="button" className="toolbar-button" disabled={meta.drawOffer !== null} onClick={online.offerDraw}>
+                  <HalfIcon />
+                  <span>Offer draw</span>
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" className="toolbar-button" aria-label="Previous move" disabled={!history.canBack} onClick={history.back}>
+            <ChevronIcon direction="left" />
+          </button>
+          <button
+            type="button"
+            className={`toolbar-button${history.live ? '' : ' toolbar-button--behind'}`}
+            aria-label="Next move"
+            disabled={!history.canForward}
+            onClick={history.forward}
+          >
+            <ChevronIcon direction="right" />
+          </button>
+        </div>
+      </div>
+
+      {sheetOpen && <div className="sheet-backdrop" aria-hidden="true" onClick={() => setSheet(false)} />}
+      <aside
+        ref={panel}
+        id="game-panel"
+        className={`play__panel${sheetOpen ? ' play__panel--open' : ''}`}
+        role={sheetOpen ? 'dialog' : undefined}
+        aria-modal={sheetOpen ? true : undefined}
+        aria-label={sheetOpen ? 'Options' : 'Game panel'}
+        tabIndex={sheetOpen ? -1 : undefined}
+        onKeyDown={
+          sheetOpen
+            ? (event) => {
+                if (event.key !== 'Escape') return
+                event.stopPropagation()
+                setSheet(false)
+              }
+            : undefined
+        }
+      >
+        <div className="sheet__header">
+          <h2>Options</h2>
+          <button type="button" className="icon-button" aria-label="Close" onClick={() => setSheet(false)}>
+            ×
+          </button>
+        </div>
+        <div className="card status-card">
+          <p className="hero__eyebrow">
+            Game {formatGameId(grant.gameId)} · you play {seatName(you)}
+          </p>
+          {clock && <p className="muted small">{spokenControl(clock.control)}</p>}
+          {!compact && info}
+        </div>
+        <div className="card controls" role="group" aria-label="Game controls">
+          {!compact && !finished && (
+            <>
+              {early ? (
+                <button type="button" className="button" onClick={online.abort}>
+                  Cancel game
+                </button>
+              ) : (
+                <button type="button" className="button" disabled={meta.drawOffer !== null} onClick={online.offerDraw}>
+                  Offer draw
+                </button>
+              )}
+              <button type="button" className="button" onClick={() => setConfirmResign(true)}>
+                Resign
+              </button>
+            </>
+          )}
+          <button type="button" className="button" onClick={fromSheet(() => setRulesOpen(true))}>
+            Rules
+          </button>
+        </div>
+        <MoveList
+          game={state.game}
+          notation={state.notation}
+          shown={history.ply}
+          onSelect={(ply) => {
+            setSheet(false)
+            if (state.selected !== null) online.onDeselect()
+            history.goTo(ply)
+          }}
+        />
       </aside>
       {state.promotion && <PromotionDialog color={you} onChoose={online.onPromote} onCancel={online.onCancelPromotion} />}
+      {rulesOpen && <RulesSummary onClose={() => setRulesOpen(false)} />}
       {confirmResign && (
         <Modal title="Resign this game?" onClose={() => setConfirmResign(false)}>
           <div className="row">
