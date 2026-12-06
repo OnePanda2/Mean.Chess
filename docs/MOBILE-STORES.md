@@ -47,7 +47,7 @@ Play Console → **Policy → App content**. Answers for app 1.0:
 | **Ads** | **"Yes, my app contains ads."** The store then shows "Contains ads". |
 | **App access** | "All functionality is available without special access" (no login; online play needs only an invite link, which the review notes explain) |
 | **Content rating** | IARC questionnaire (§5.2). Category: Game. Email: the founder's Gmail (M5). |
-| **Target audience and content** | Age groups: **13–15, 16–17, 18 and over** (M9). "Could your store listing unintentionally appeal to children?": **No.** The cute themes are optional skins; the listing and screenshots aim at chess players. If Google decides otherwise, the Families ad requirements apply: switch AdMob to certified ad networks and child-directed settings. |
+| **Target audience and content** | Age groups: **13–15, 16–17, 18 and over** (M9). "Could your store listing unintentionally appeal to children?": **No.** The cute themes are optional skins; the listing and screenshots aim at chess players. **Kept on purpose (D-68, founder 6 December 2026: the most ad revenue):** no Toybox in the screenshots, feature graphic or listing text, and nothing in them aimed at children. If Google decides otherwise, the Families ad requirements apply: switch AdMob to certified ad networks and child-directed settings. |
 | **News app** | No |
 | **Data safety** | §6.2 (ads, counters, online play) |
 | **Government app** | No |
@@ -125,7 +125,7 @@ stores forbid it.
 > • A 16-lesson interactive tutorial that starts from the basics
 > • Play the computer at four levels (Nice, Mean, Ruthless, or Auto, which adapts to you)
 > • Play a friend on the same phone or tablet, or online
-> • Nine themes: Mean, Sugar, Arcade, Picnic, and Toybox for children in five colours
+> • Nine themes: Mean, Sugar, Arcade, Picnic, and Toybox in five colours
 > • Scenario Lab: load any position or saved game
 > • Original piece artwork, smooth animations, and a dramatic ending for every game
 > • Play a friend online with an invite link, no account needed
