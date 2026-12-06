@@ -207,7 +207,11 @@ describe('HTTP bodies (§4)', () => {
   })
 
   it('parses event batches', () => {
-    expect(parseEventsRequest('{"e":["tutorial-started","online-game-started"]}')).toEqual({ ok: true, body: ['tutorial-started', 'online-game-started'] })
+    expect(parseEventsRequest('{"e":["tutorial-started","online-game-started"]}')).toEqual({ ok: true, body: { events: ['tutorial-started', 'online-game-started'], platform: 'web' } })
+    expect(parseEventsRequest('{"e":["computer-game-started"],"p":"app-android"}')).toEqual({ ok: true, body: { events: ['computer-game-started'], platform: 'app-android' } })
+    expect(parseEventsRequest('{"e":["computer-game-started"],"p":"app-ios"}')).toEqual({ ok: true, body: { events: ['computer-game-started'], platform: 'app-ios' } })
+    expect(parseEventsRequest('{"e":["computer-game-started"],"p":"windows"}')).toEqual({ ok: false })
+    expect(parseEventsRequest('{"e":["computer-game-started"],"p":7}')).toEqual({ ok: false })
     expect(parseEventsRequest('{"e":[]}')).toEqual({ ok: false })
     expect(parseEventsRequest('{"e":["page-view"]}')).toEqual({ ok: false })
     expect(parseEventsRequest(`{"e":${JSON.stringify(Array(21).fill('tutorial-started'))}}`)).toEqual({ ok: false })

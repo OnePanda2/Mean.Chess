@@ -1,9 +1,12 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TutorialApp } from '../../src/app/TutorialApp.tsx'
+import { count } from '../../src/app/counters.ts'
 import { LESSONS } from '../../src/app/lessons.ts'
 import { analyze, applyMove, legalMoves, parseMeanFen, type Move, type Position } from '../../src/engine/index.ts'
+
+vi.mock('../../src/app/counters.ts', async (original) => ({ ...(await original<typeof import('../../src/app/counters.ts')>()), count: vi.fn() }))
 
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -113,8 +116,10 @@ describe('the tutorial page', () => {
   it('teaches every lesson on the board, punishes the Kill Zone, and ends ready to play', async () => {
     const user = userEvent.setup()
     render(<TutorialApp />)
+    vi.mocked(count).mockClear()
     await user.click(button(/I know how chess works/))
     expect(screen.getByText(`Lesson 1 of ${LESSONS.length}`)).toBeTruthy()
+    expect(vi.mocked(count).mock.calls).toEqual([['tutorial-started']])
 
     // It starts with the king eating its own pieces: Fool's mate, with the two pawns it may eat glowing.
     expect(heading()).toBe('Your king can eat its own pieces')
@@ -148,6 +153,8 @@ describe('the tutorial page', () => {
     }
 
     expect(heading()).toBe('You’re ready')
+    // The usage counts (§5.14): started once, finished once; going back a lesson isn't a new start.
+    expect(vi.mocked(count).mock.calls).toEqual([['tutorial-started'], ['tutorial-completed']])
     expect(screen.getByRole('link', { name: 'Play the computer' }).getAttribute('href')).toBe('/play/?new=computer')
     expect(screen.getByRole('link', { name: 'Play a friend' }).getAttribute('href')).toBe('/play/?new=friend')
     expect(JSON.parse(window.localStorage.getItem('mean-chess:tutorial:v1') ?? '{}')).toEqual({

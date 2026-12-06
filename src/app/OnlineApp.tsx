@@ -21,6 +21,7 @@ import {
   type TimeControl,
 } from '../online/index.ts'
 import { useAppearance } from './appearance.ts'
+import { count } from './counters.ts'
 import { createState } from './gameState.ts'
 import { materialLead, spoilsOf } from './material.ts'
 import { DEFAULT_TIME_CONTROL, loadTimeControl, saveTimeControl } from './storage.ts'
@@ -398,6 +399,9 @@ function FinishedView({ game, result, gameId, animate }: { readonly game: GameRe
   )
 }
 
+/** Games already counted on this page (§5.14): each player counts a game once, as it begins. */
+const countedGames = new Set<string>()
+
 function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant; readonly animate: boolean; readonly onNextGame: (grant: SeatGrant) => void }) {
   const online = useOnlineGame({ gameId: grant.gameId, token: grant.token, you: grant.you })
   const { state, meta, you } = online
@@ -419,6 +423,13 @@ function GameScreen({ grant, animate, onNextGame }: { readonly grant: SeatGrant;
     const timer = setInterval(() => setNow(Date.now()), 1_000)
     return () => clearInterval(timer)
   }, [])
+
+  const begun = meta.status === 'active' && state.game.moves.length === 0
+  useEffect(() => {
+    if (!begun || countedGames.has(grant.gameId)) return
+    countedGames.add(grant.gameId)
+    count('online-game-started')
+  }, [begun, grant.gameId])
 
   const next = meta.rematch.next
   useEffect(() => {

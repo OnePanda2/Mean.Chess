@@ -11,6 +11,7 @@ import { LESSONS, type Lesson, type LessonTask } from './lessons.ts'
 import { loadTutorialProgress, saveTutorialProgress, type TutorialProgress } from './tutorialProgress.ts'
 import { themeById } from './themes.ts'
 import { pageHref } from './pages.ts'
+import { count } from './counters.ts'
 import { removeBanner, showBanner } from '../platform/ads.ts'
 
 type View =
@@ -65,7 +66,14 @@ export function TutorialApp() {
     show({ kind: 'lesson', index })
   }
 
+  /** The first lesson, from the start of the tutorial (counted, §5.14) rather than back from lesson 2. */
+  function begin(): void {
+    count('tutorial-started')
+    openLesson(0)
+  }
+
   function finish(): void {
+    count('tutorial-completed')
     const next = { lesson: 0, finished: true }
     setProgress(next)
     saveTutorialProgress(next)
@@ -79,13 +87,13 @@ export function TutorialApp() {
         {view.kind === 'choose' && (
           <ChooseStep
             progress={progress}
-            onKnowChess={() => openLesson(0)}
+            onKnowChess={begin}
             onNewToChess={() => show({ kind: 'learn-chess' })}
             onOpen={openLesson}
           />
         )}
         {view.kind === 'learn-chess' && (
-          <LearnChessStep onStart={() => openLesson(0)} onBack={() => show({ kind: 'choose' })} />
+          <LearnChessStep onStart={begin} onBack={() => show({ kind: 'choose' })} />
         )}
         {view.kind === 'lesson' && (
           <LessonStep

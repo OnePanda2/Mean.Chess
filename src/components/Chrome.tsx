@@ -1,15 +1,14 @@
 import { RULES_VERSION } from '../engine/index.ts'
 import { BackIcon, CrownIcon, GearIcon, PaletteIcon } from './Icons.tsx'
+import { REPOSITORY_URL as REPOSITORY } from '../app/contact.ts'
 import { pageHref } from '../app/pages.ts'
-
-const REPOSITORY = 'https://github.com/OnePanda2/Mean.Chess'
 
 export function TopBar({
   current,
   onTheme,
   game = false,
 }: {
-  readonly current: 'welcome' | 'play' | 'tutorial' | 'rules' | 'privacy'
+  readonly current: 'welcome' | 'play' | 'tutorial' | 'rules' | 'privacy' | 'support'
   readonly onTheme: () => void
   /** The game screen on a phone: ← home, the name, settings, as other chess apps have it (D-60). */
   readonly game?: boolean
@@ -82,7 +81,7 @@ export function Footer() {
         <a href={REPOSITORY} rel="noopener noreferrer">
           Open source (MIT)
         </a>{' '}
-        · <a href={pageHref('/privacy/')}>Privacy</a>
+        · <a href={pageHref('/privacy/')}>Privacy</a> · <a href={pageHref('/support/')}>Support</a>
       </p>
       <p className="muted">
         Original piece artwork. Display type: Cormorant Garamond, Pacifico, Press Start 2P and Fredoka (SIL Open

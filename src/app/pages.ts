@@ -4,7 +4,7 @@
  * The website serves `/play/` from `play/index.html`. Inside the app, Capacitor's local server answers
  * every extension-less path with the welcome page, so app links name the file: `/play/index.html`.
  */
-export type Page = '/' | '/play/' | '/tutorial/' | '/rules/' | '/online/' | '/privacy/'
+export type Page = '/' | '/play/' | '/tutorial/' | '/rules/' | '/online/' | '/privacy/' | '/support/'
 
 /** True in the app build (`vite build --mode app`). */
 export const IN_APP: boolean = import.meta.env.MODE === 'app'

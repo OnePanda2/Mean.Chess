@@ -2,8 +2,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PlayApp } from '../../src/app/PlayApp.tsx'
+import { count } from '../../src/app/counters.ts'
 import { exportGame, newGame, parseMeanFen, play } from '../../src/engine/index.ts'
 import { pageTookBack } from '../../src/platform/index.ts'
+
+vi.mock('../../src/app/counters.ts', async (original) => ({ ...(await original<typeof import('../../src/app/counters.ts')>()), count: vi.fn() }))
 
 const square = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) })
 const moveList = () => within(screen.getByRole('region', { name: 'Moves' }))
@@ -365,8 +368,10 @@ describe('a friend on this device (D-67)', () => {
     const seconds = screen.getByRole('spinbutton', { name: /Seconds a move/ })
     await user.clear(seconds)
     await user.type(seconds, '99')
+    vi.mocked(count).mockClear()
     await user.click(screen.getByRole('button', { name: 'Start game' }))
     expect(clocks()).toEqual(['7:00', '7:00'])
+    expect(vi.mocked(count).mock.calls).toEqual([['friend-game-started']])
     // New game, between friends, asks for the time again, starting from the last one.
     await user.click(screen.getByRole('button', { name: 'New game' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Play a friend' }))

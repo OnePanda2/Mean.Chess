@@ -1175,6 +1175,30 @@
   font-size: 0.82rem;
 }
 
+/* Settings → About, in the app (components/About.tsx): reading links, then the ad choices button. */
+.about {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: var(--border-width) solid var(--border);
+}
+
+.about h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.about p {
+  margin: 0 0 8px;
+}
+
+.about__links {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
 /* Play a friend (D-67): the times, three to a row and all one size, then a time of their own. */
 /* Each player's time (D-67): the same buttons in the Play a friend dialog and the online invite. */
 .time-picker {

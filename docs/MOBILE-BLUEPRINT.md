@@ -503,9 +503,18 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
   same-size buttons (Play online, Play the computer, Continue your game) instead of an underlined
   "Start a new game instead" link, and the bubble should rise above the computer's bar rather than
   cover its taken pieces. Built as D-61; waiting for the founder to try it. Play online in the app
-  needs the game server to allow `https://localhost` (§5.9; a push to `main`). Still to do: B5
-  `/support/` and the privacy page's app section, B9 usage counters, and the same layout for the
-  online game screen once D-59 to D-61 are approved.
+  needs the game server to allow `https://localhost` (§5.9; a push to `main`, done 6 December 2026,
+  with the server's clocks). **6 December 2026:** B5 and B9 built. `/support/` (getting help, what to
+  quote, deleting an online game, the open-source licences), the privacy page rewritten for the app
+  (its storage, ads and the choices about them, usage counts, the contact email, a change log),
+  "Support" in every footer, and Settings → About in the app (the dialog is called Settings there):
+  "Version 0.2.4 (build 1)" from package.json and Android's build number, the three links, and
+  "Privacy choices for ads" where Google says it's required. The Android build now takes its version
+  from package.json and its build number from `-PmeanchessBuild` (C1's release run sets it). The
+  counters (`src/app/counters.ts`) count the five moments of §5.14, one visit in four, with the
+  platform; the game server records the platform once `milestone-b` reaches `main`. The privacy text
+  waits for the founder's approval (§6.3). Still to do: the same layout for the online game screen
+  once D-59 to D-61 are approved.
 
 ### Milestone C: "ready for the stores" (2 sessions)
 

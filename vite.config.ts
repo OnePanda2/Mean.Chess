@@ -22,7 +22,7 @@ function appOnlyFiles(): Plugin {
 }
 
 // Served from the root of meanchess.siddheshthapa.com, so base is '/'.
-// Real HTML entry points (welcome, /play/, /tutorial/, /rules/, /online/, /privacy/) let GitHub Pages serve every page
+// Real HTML entry points (welcome, /play/, /tutorial/, /rules/, /online/, /privacy/, /support/) let GitHub Pages serve every page
 // without a client-side router.
 export default defineConfig({
   base: '/',
@@ -34,5 +34,6 @@ export default defineConfig({
     rules: resolve(import.meta.dirname, 'rules/index.html'),
     online: resolve(import.meta.dirname, 'online/index.html'),
     privacy: resolve(import.meta.dirname, 'privacy/index.html'),
+    support: resolve(import.meta.dirname, 'support/index.html'),
   },
 })

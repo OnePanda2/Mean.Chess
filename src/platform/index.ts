@@ -24,6 +24,16 @@ export function vibrate(strength: Vibration): void {
   run((module) => module.vibrate(strength))
 }
 
+/** The installed app's build number ("57"), or null on the website or if Android doesn't say. */
+export async function appBuild(): Promise<string | null> {
+  try {
+    const module = native()
+    return module ? await (await module).appBuild() : null
+  } catch {
+    return null
+  }
+}
+
 /** Whether a Share button makes sense: always in the app, and on the web where the browser can share. */
 export function canShare(): boolean {
   return IN_APP || (typeof navigator !== 'undefined' && 'share' in navigator)

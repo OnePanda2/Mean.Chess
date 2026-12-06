@@ -127,6 +127,17 @@ await test('CORS allows only listed origins', async () => {
   assert.equal(preflight.status, 204)
 })
 
+await test('usage counters: one visit’s counts, as the page sends them, with the platform (§5.14)', async () => {
+  // The page sends text/plain, so the browser needs no preflight.
+  const send = (body) => fetch(`${BASE}/v1/events`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Origin: ALLOWED }, body: JSON.stringify(body) })
+  const counted = await send({ e: ['tutorial-started', 'computer-game-started'], p: 'app-android' })
+  assert.equal(counted.status, 204)
+  assert.equal(counted.headers.get('access-control-allow-origin'), ALLOWED)
+  assert.equal((await send({ e: ['online-game-started'] })).status, 204)
+  assert.equal((await send({ e: ['online-game-started'], p: 'windows' })).status, 400)
+  assert.equal((await send({ e: ['page-view'], p: 'web' })).status, 400)
+})
+
 await test('create validates its body and versions', async () => {
   assert.equal((await post('/v1/games', { protocol: 1 })).status, 400)
   assert.deepEqual(await (await post('/v1/games', { protocol: 9, rules: '0.1' })).json(), { error: 'unsupported-protocol' })

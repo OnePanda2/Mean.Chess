@@ -3,9 +3,8 @@ import { THEMES } from '../app/themes.ts'
 import { MiniBoard } from './MiniBoard.tsx'
 import { Modal } from './Modal.tsx'
 import { PieceStyleContext } from './pieces/pieceStyle.ts'
-import { useEffect, useState } from 'react'
 import { IN_APP } from '../app/pages.ts'
-import { adPrivacyChoicesNeeded, openAdPrivacyChoices } from '../platform/ads.ts'
+import { About } from './About.tsx'
 
 /** A quiet Italian Game, so every piece type shows in the previews. */
 const PREVIEW_FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4'
@@ -19,20 +18,9 @@ export function ThemeDialog({
   readonly onChange: (next: Appearance) => void
   readonly onClose: () => void
 }) {
-  // Where the law requires it (the EEA, the UK and Switzerland), players can change their ad consent.
-  const [adChoices, setAdChoices] = useState(false)
-  useEffect(() => {
-    if (!IN_APP) return
-    let open = true
-    void adPrivacyChoicesNeeded().then((needed) => {
-      if (open) setAdChoices(needed)
-    })
-    return () => {
-      open = false
-    }
-  }, [])
+  // In the app the gear opens it as Settings, with the About section at the end.
   return (
-    <Modal title="Themes" onClose={onClose} wide>
+    <Modal title={IN_APP ? 'Settings' : 'Themes'} onClose={onClose} wide>
       <p className="muted">The rules stay mean in every outfit.</p>
       <div className="theme-grid" role="radiogroup" aria-label="Theme">
         {THEMES.map((theme) => {
@@ -92,13 +80,7 @@ export function ThemeDialog({
           <span>Vibrate on moves</span>
         </label>
       )}
-      {adChoices && (
-        <p>
-          <button type="button" className="button" onClick={openAdPrivacyChoices}>
-            Privacy choices for ads
-          </button>
-        </p>
-      )}
+      {IN_APP && <About />}
     </Modal>
   )
 }

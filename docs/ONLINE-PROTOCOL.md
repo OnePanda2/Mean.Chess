@@ -87,7 +87,7 @@ allowed origins only.
 | `GET /v1/games/:id` | — | `200` with `status`, `creatorColor` and `time` (null without a clock) while waiting; `status` only while active (no live spectating in v0.3); for a finished game, the SavedGame v1 record plus result and dates | 404 `not-found` (unknown, expired or deleted) |
 | `GET /v1/games/:id/ws` | WebSocket upgrade. **No token in the URL.** | 101, then the WebSocket session (§5) | 400 (not an upgrade), 403 `origin-not-allowed`, 404, 429, 503 |
 | `GET /v1/health` | — | `200 {"ok":true,"protocol":1,"rules":"0.1","build":"<git sha>"}` | — |
-| `POST /v1/events` (approved, F6b; batched and sampled, P2-34) | `{"e":["tutorial-started"\|"tutorial-completed"\|"computer-game-started"\|"friend-game-started", …]}`: one request per page visit with that visit's events, sent by 1 visit in 4 | 204 | 400, 429 |
+| `POST /v1/events` (approved, F6b; batched and sampled, P2-34) | `{"e":["tutorial-started"\|"tutorial-completed"\|"computer-game-started"\|"friend-game-started"\|"online-game-started", …], "p":"web"\|"app-android"\|"app-ios"}`: one request per page visit with that visit's events (at most 20), sent by 1 visit in 4 when the page is hidden (`src/app/counters.ts`). `p` is optional (older clients: `web`). Each event becomes one Analytics Engine data point `['funnel', event, environment, platform]`, kept three months | 204 | 400, 429 |
 
 Error bodies are always `{"error":"<code>","errorId":"<8 chars, internal errors only>"}`. The page maps
 codes to its own wording and never renders server text as HTML.

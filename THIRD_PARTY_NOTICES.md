@@ -22,6 +22,18 @@ licence metadata.
 |---|---|
 | React, React DOM | MIT |
 
+## Libraries shipped only in the Android app
+
+The app's Support page lists the same (`src/app/SupportApp.tsx`, "Open-source licences").
+
+| Library | Licence |
+|---|---|
+| Capacitor (core, Android) and its App, Haptics and Share plugins | MIT |
+| `@capacitor-community/admob`, `@capacitor-community/in-app-review` | MIT |
+| WebView Native UI Engine (`io.github.webview-native-ui:engine`, used by the AdMob plugin) | MIT |
+| Apache Cordova (Android framework, used by Capacitor), AndroidX libraries, Kotlin standard library | Apache-2.0 |
+| Google Mobile Ads SDK, User Messaging Platform, Play In-App Review | Google's own terms (not open source) |
+
 ## Ideas borrowed by the computer opponent
 
 The computer opponent's piece-square tables follow Tomasz Michniewski's *Simplified Evaluation

@@ -36,6 +36,7 @@ describe('themes', () => {
       'tutorial/index.html',
       'rules/index.html',
       'privacy/index.html',
+      'support/index.html',
       'play/index.html',
       'online/index.html',
     ]

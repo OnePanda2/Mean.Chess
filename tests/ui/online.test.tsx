@@ -29,6 +29,38 @@ afterEach(() => {
 })
 
 describe('the online page', () => {
+  it('counts an online game once, as it begins, in a visit chosen to send its counts (§5.14)', async () => {
+    // Earlier tests' pages may hold counts of their own: they leave now, before this test listens.
+    window.dispatchEvent(new Event('pagehide'))
+    const sent: string[] = []
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      if (input === 'https://server.test/v1/events' && typeof init?.body === 'string') sent.push(init.body)
+      return server.fetch(input, init)
+    })
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    const OnlineApp = await loadApp()
+    const user = userEvent.setup()
+    render(<OnlineApp />)
+    await user.click(screen.getByRole('radio', { name: 'White' }))
+    await user.click(screen.getByRole('button', { name: 'Create invite' }))
+    expect(await screen.findByRole('heading', { name: 'Send this link to your friend' })).toBeTruthy()
+    const gameId = [...server.rooms.keys()][0] ?? ''
+    const friendToken = 'friend'.padEnd(43, 'f')
+    act(() => {
+      server.joinAs(gameId, friendToken)
+    })
+    await act(async () => {
+      await scriptedPlayer(gameId, friendToken).hello()
+    })
+    await waitFor(() => expect(status()).toBe('Your move'))
+    await user.click(square('e2'))
+    await user.click(square('e4'))
+    expect(sent).toEqual([])
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sent).toEqual(['{"e":["online-game-started"],"p":"web"}'])
+    random.mockRestore()
+  })
+
   it('says online play is coming soon when no server is configured', async () => {
     vi.resetModules()
     vi.stubEnv('VITE_ONLINE_URL', '')

@@ -41,6 +41,7 @@ import { BulbIcon, ChevronIcon, FlagIcon, MenuIcon, PlusIcon, UndoIcon } from '.
 import { PlayerBar } from '../components/PlayerBar.tsx'
 import { MoveList, StatusLine, StatusPanel } from '../components/SidePanel.tsx'
 import { useAppearance } from './appearance.ts'
+import { count } from './counters.ts'
 import { endEvent, lineFor, moveEvent, type ChatterEvent } from './chatter.ts'
 import { gameOverShown, newGameAfterFinished } from '../platform/ads.ts'
 import { setBackHandler } from '../platform/index.ts'
@@ -538,6 +539,7 @@ export function PlayApp() {
     // An Auto game takes its level from the record, including the game just finished.
     const chosen = next.kind === 'computer' && next.auto === true ? { ...next, level: settled.level } : next
     dispatch({ type: 'start', opponent: chosen, timeControl: control, now: Date.now() })
+    count(chosen.kind === 'computer' ? 'computer-game-started' : 'friend-game-started')
     speak('start', chosen.kind === 'computer' ? chosen.level : null)
     setDialog('none')
     setHover(null)

@@ -92,7 +92,7 @@ async function route(request: Request, env: Env, origin: string | null, cors: Re
     const parsed = text === null ? { ok: false as const } : parseEventsRequest(text)
     if (!parsed.ok) return fail('bad-request', 400, cors)
     if (!(await env.CONNECT_LIMIT.limit({ key: `events:${clientAddress(request)}` })).success) return fail('rate-limited', 429, cors, {}, { 'Retry-After': '60' })
-    for (const event of parsed.body) env.METRICS?.writeDataPoint({ blobs: ['funnel', event, env.ENVIRONMENT] })
+    for (const event of parsed.body.events) env.METRICS?.writeDataPoint({ blobs: ['funnel', event, env.ENVIRONMENT, parsed.body.platform] })
     return new Response(null, { status: 204, headers: cors })
   }
 

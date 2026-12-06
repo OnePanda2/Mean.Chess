@@ -565,6 +565,12 @@ await step('links: footer → privacy', async () => {
   return pathOf()
 })
 
+await step('links: footer → support', async () => {
+  await follow('footer a', 'Support', '/support/index.html')
+  await shot('06a-support')
+  return pathOf()
+})
+
 await step('online page renders', async () => {
   await navigate('/online/index.html', '/online/index.html')
   const heading = await page().evaluate<string | null>(`document.querySelector('h1')?.textContent ?? null`)
@@ -668,7 +674,11 @@ await step('settings: sound and vibration switches', async () => {
   await sleep(400)
   await shot('10-settings-dialog')
   for (const label of ['Sound effects', 'Vibrate on moves', 'The computer talks']) if (!text.includes(label)) throw new Error(`no "${label}" switch`)
-  return 'all three switches shown'
+  // About (docs/MOBILE-BLUEPRINT.md §5.7): the version with Android's build number, and the three links.
+  const version = /Version \d+\.\d+\.\d+ \(build \d+\)/.exec(text)?.[0]
+  if (!version) throw new Error('no version with a build number in About')
+  for (const label of ['Privacy policy', 'Help and support', 'Open-source licences']) if (!text.includes(label)) throw new Error(`no "${label}" link in About`)
+  return `all three switches shown; About: ${version}`
 })
 
 await step('back button: closes the dialog first', async () => {

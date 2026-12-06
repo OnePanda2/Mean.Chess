@@ -77,6 +77,15 @@ export type AnalyticsEvent =
   | 'friend-game-started'
   | 'online-game-started'
 
+/** Where usage counters come from (docs/MOBILE-BLUEPRINT.md §5.14). */
+export type CounterPlatform = 'web' | 'app-android' | 'app-ios'
+
+/** `POST /v1/events`: one page visit's counters, and where they come from (older clients: the website). */
+export interface EventsRequest {
+  readonly events: readonly AnalyticsEvent[]
+  readonly platform: CounterPlatform
+}
+
 // ---------------------------------------------------------------------------------------------
 // Client → server (§6)
 
@@ -210,6 +219,7 @@ const STATUSES: readonly string[] = ['waiting', 'active', 'finished']
 const ANALYTICS_EVENTS: readonly string[] = [
   'tutorial-started', 'tutorial-completed', 'computer-game-started', 'friend-game-started', 'online-game-started',
 ]
+const COUNTER_PLATFORMS: readonly string[] = ['web', 'app-android', 'app-ios']
 const UCI = /^[a-h][1-8][a-h][1-8][qrbn]?$/
 /** A cap on the small numbers clients report in `stats`. */
 const MAX_STAT = 600_000
@@ -411,8 +421,8 @@ export function parseJoinRequest(text: string): BodyResult<JoinRequest> {
   return { ok: true, body: { protocol: data.protocol, rules: data.rules, joinNonce: data.joinNonce } }
 }
 
-/** `POST /v1/events` (§4): a batch of anonymous counters, at most 20 per request. */
-export function parseEventsRequest(text: string): BodyResult<readonly AnalyticsEvent[]> {
+/** `POST /v1/events` (§4): a batch of anonymous counters, at most 20 per request, and the platform `p`. */
+export function parseEventsRequest(text: string): BodyResult<EventsRequest> {
   const data = parseBody(text)
   if (!data || !Array.isArray(data.e) || data.e.length === 0 || data.e.length > 20) return { ok: false }
   const events: AnalyticsEvent[] = []
@@ -420,7 +430,9 @@ export function parseEventsRequest(text: string): BodyResult<readonly AnalyticsE
     if (typeof event !== 'string' || !ANALYTICS_EVENTS.includes(event)) return { ok: false }
     events.push(event as AnalyticsEvent)
   }
-  return { ok: true, body: events }
+  const platform = data.p ?? 'web'
+  if (typeof platform !== 'string' || !COUNTER_PLATFORMS.includes(platform)) return { ok: false }
+  return { ok: true, body: { events, platform: platform as CounterPlatform } }
 }
 
 /** Serialises any protocol message. Kept in one place so both sides encode alike. */

@@ -169,6 +169,12 @@ export async function appVersion(): Promise<string> {
   return info.version
 }
 
+/** The installed app's build number (Android's versionCode), for Settings → About. */
+export async function appBuild(): Promise<string> {
+  const info = await App.getInfo()
+  return info.build
+}
+
 export function requestReview(): Promise<void> {
   return InAppReview.requestReview()
 }
