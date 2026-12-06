@@ -102,11 +102,11 @@ Later, uninstall the test app before installing the Play Store version (they're 
 
 ### 2.4 The first upload (by hand; Google requires it once)
 
-1. Claude sends the link to the release build run. Download the `mean-chess-release-aab` artifact
-   and unzip it to get `app-release.aab`.
+1. Claude runs **Android release** and sends you the `.aab` file itself
+   (`mean-chess-<version>-build<n>.aab`). Never upload a file whose name ends `-TEST-ADS`.
 2. Play Console → **Test and release → Testing → Internal testing → Create new release**.
 3. When asked about app signing, keep **Use Google-generated key** (Play App Signing).
-4. Upload `app-release.aab`. Release name: leave the suggestion. Release notes: from MOBILE-STORES.md
+4. Upload the `.aab`. Release name: leave the suggestion. Release notes: from MOBILE-STORES.md
    §3.1 → **Next → Save and publish**.
 5. **Testers** tab → create an email list "Me" with your own Google account → save → copy the
    **join link**, open it on your phone, accept, and install from Play.
@@ -278,20 +278,17 @@ repository secret**. Name exactly as listed; paste the value; **Add secret**.
 Secrets can't be read back from GitHub, only replaced. Workflows triggered from forks never receive
 them.
 
-## 5. The Android upload key (one time)
+## 5. The Android upload key (one time): done 6 December 2026
 
-Claude checks first whether Java's `keytool` is on your computer (it comes with any JDK 21, which
-Claude can help install). Then, in a terminal **you** run:
+With the founder's yes, Claude created it with Android Studio's `keytool` (RSA 4096, alias `upload`,
+valid until 2054) in **`F:\Projects\Mean Chess Keys\`**, outside the project folder, with a random
+password in `upload-password.txt` next to it and a `READ ME FIRST.txt`. The four `ANDROID_*` secrets
+(§4) are set. The password never went through the chat.
 
-```
-keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
-```
-
-- Choose a strong password (twice); answer the name questions (your name, "Mean Chess", your city and
-  country).
-- Convert it for GitHub (Claude gives the exact command for Windows) and add the four secrets (§4).
-- **Keep `upload.jks` and the password safe** in two places (a password manager plus a USB stick). If
-  they're lost, Play support can reset the upload key, which takes a few days.
+- **Founder:** copy that folder to a USB stick and save the password in a password manager, as the
+  READ ME says. Never put the files in the project folder, a chat or an email.
+- Its SHA-256 fingerprint is in the READ ME. It is not secret: the website's app-links file can use it.
+- If the key is lost, Play support can reset the upload key, which takes a few days (§7).
 
 ## 6. The release routine (every update, both stores)
 

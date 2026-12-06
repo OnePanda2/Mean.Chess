@@ -18,6 +18,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        // The upload key (docs/MOBILE-RUNBOOK.md §5). Only the release workflow has it
+        // (.github/workflows/android-release.yml, from GitHub secrets); it is never in the repository.
+        release {
+            if (System.getenv('MEANCHESS_KEYSTORE')) {
+                storeFile file(System.getenv('MEANCHESS_KEYSTORE'))
+                storePassword System.getenv('MEANCHESS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MEANCHESS_KEY_ALIAS')
+                keyPassword System.getenv('MEANCHESS_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         // AdMob app IDs are public identifiers, not secrets (docs/MOBILE-BLUEPRINT.md §5.11). Debug
         // builds always use Google's test app; a release build must be given the real one, with
@@ -27,6 +39,7 @@ android {
         }
         release {
             manifestPlaceholders = [admobAppId: project.findProperty('meanchessAdmobAppId') ?: "MISSING"]
+            if (System.getenv('MEANCHESS_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
