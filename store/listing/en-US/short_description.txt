@@ -1,0 +1,1 @@
+Chess with a deadlier king: it kills the enemy king from two squares away.

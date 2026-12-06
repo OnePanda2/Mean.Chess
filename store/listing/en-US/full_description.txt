@@ -1,0 +1,23 @@
+Mean Chess is chess with a deadlier king.
+
+Everything you know still applies: the pieces move as always, check and checkmate still matter. But your king has three new powers, and so does your opponent's.
+
+ROYAL CAPTURE: only a king can capture a king. When the two kings stand exactly two squares apart in a straight line with nothing between them, the king to move takes the other and wins on the spot, even while in check.
+
+ROYAL SLAUGHTER: if one of your own pieces stands between the kings, your king can eat it and take the enemy king in a single move.
+
+ROYAL CANNIBALISM: checkmated? Not yet. A trapped king may eat one of its own pieces next to it to escape. Pawns go first, then knights and bishops, then rooks, then promoted queens. Your original queen can never be eaten.
+
+Fool's mate doesn't work any more. A bare king can be hunted down. Every piece between the kings is both a shield and a weapon.
+
+WHAT'S INSIDE
+• A 16-lesson interactive tutorial that starts from the basics
+• Play the computer at four levels (Nice, Mean, Ruthless, or Auto, which adapts to you)
+• Play a friend on the same phone or tablet, or online
+• Nine themes: Mean, Sugar, Arcade, Picnic, and Toybox in five colours
+• Scenario Lab: load any position or saved game
+• Original piece artwork, smooth animations, and a dramatic ending for every game
+• Play a friend online with an invite link, no account needed
+• Works offline (everything but online play). No account. Ads never appear during a game.
+
+Mean Chess is free and open source, supported by ads. Rules, tutorial and more at meanchess.siddheshthapa.com.

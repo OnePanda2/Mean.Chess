@@ -92,7 +92,20 @@ try {
   }
   // Google Play: 512 × 512, full square; the store rounds the corners itself. The founder chose the
   // Kill Shot for phones (D-62) and, for the store, the whole Warlord with horns and laser eyes (D-64).
-  await draw(join(root, 'store/play-icon-512.png'), 512, storeIconSvg(512), true)
+  // Play asks for a 32-bit PNG with alpha. A screenshot of an opaque picture comes out 24-bit, so
+  // this one goes through a canvas, whose PNGs always carry alpha (every pixel is still opaque).
+  const svg = storeIconSvg(512)
+  const rgba = await page.evaluate(async (markup: string) => {
+    const image = new Image()
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 512
+    canvas.getContext('2d')?.drawImage(image, 0, 0, 512, 512)
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  }, svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))
+  write(join(root, 'store/play-icon-512.png'), Buffer.from(rgba, 'base64'))
 } finally {
   await browser.close()
 }

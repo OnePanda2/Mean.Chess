@@ -156,7 +156,12 @@ html[data-theme='arcade'] body::after {
   line-height: 1.6;
 }
 
-/* The control grid is too tight for the pixel face: terminal type instead. */
+/* The control grid and a phone's toolbar are too tight for the pixel face: terminal type instead. */
+[data-theme='arcade'] .toolbar-button {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+
 [data-theme='arcade'] .controls .button {
   font-family: var(--font-body);
   font-size: 0.8rem;

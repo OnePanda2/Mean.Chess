@@ -185,9 +185,14 @@ nothing the app doesn't do.**
 | 2 | **Checkmated? Eat your own piece and live.** | Tutorial lesson 1: Fool's mate with the glowing pawns |
 | 3 | **Learn it in 16 hands-on lessons** | A tutorial lesson ("Pawns first") |
 | 4 | **Beat the computer: Nice, Mean, Ruthless or Auto** | The New game dialog |
-| 5 | **Four themes. Original art.** | Four themes (a 2×2 grid inside one screenshot) |
-| 6 | **Every game ends with a bang** | The end badges and the "White wins" banner |
-| 7 | **Play a friend online: just send a link** | The online invite screen (once Phase 2 exists) |
+| 5 | **Pick a look. Original art.** | Four themes, Mean, Sugar, Arcade and Picnic, two by two (no Toybox: D-68) |
+| 6 | **Every game ends with a bang** | The Royal Slaughter's "You win" box over the board |
+| 7 | **Play a friend online: just send a link** | An online game with its clocks |
+
+**Made 6 December 2026** by `node tools/store-screenshots.mjs` into `store/` (see `store/README.md`
+for which file goes where): the seven at phone (1080×1920), 7-inch (1200×1920) and 10-inch
+(2560×1600) sizes, the feature graphic, and the listing text of §3.1 in `store/listing/en-US/`. The
+feature graphic carries no price or call to action, as Play's metadata policy asks.
 
 ## 5. Age ratings
 

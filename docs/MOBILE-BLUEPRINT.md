@@ -547,11 +547,13 @@ adapter arrives with its first user, B1.)* The app build leaves out `CNAME` and 
      `-authenticationKeyIssuerID`;
   4. export the `.ipa` (`method app-store-connect`);
   5. upload to TestFlight with fastlane `pilot` (API key auth).
-- **C3 Store screenshots and graphics:** generated with `media/recorder/still.mjs` at the exact store
+- **C3 Store screenshots and graphics:** made 6 December 2026 (`tools/store-screenshots.mjs`, `store/`;
+  MOBILE-STORES.md §4.3); the iOS sets wait for iOS. The plan was: generated with `media/recorder/still.mjs` at the exact store
   sizes (MOBILE-STORES.md §4), with captions rendered from `media/press/card.html`-style templates:
   6 phone screenshots per store, iPad and Android tablet sets (M10), and the Google Play feature
   graphic. They live in `store/` (committed: screenshots plus caption sources).
-- **C4 Listing text:** final copy for both stores from MOBILE-STORES.md §3, approved by the founder,
+- **C4 Listing text:** Play's in `store/listing/en-US/` (6 December 2026), from MOBILE-STORES.md §3.1
+  as approved. The plan was: final copy for both stores from MOBILE-STORES.md §3, approved by the founder,
   stored in `store/listing/` (fastlane `metadata` layout, so the CI can upload it).
 - **C5 Pre-flight:** the pre-submission checklist in MOBILE-STORES.md §10, item by item, with the
   evidence noted in the handover.
