@@ -9,8 +9,11 @@ import {
 } from '../online/clock.ts'
 import { spokenControl, timeControlText } from '../app/timeText.ts'
 
-const clamp = (value: number, low: number, high: number, fallback: number): number =>
-  Number.isFinite(value) ? Math.min(high, Math.max(low, Math.round(value))) : fallback
+/** A typed number brought within the limits; an empty or unreadable field keeps the fallback. */
+const clamp = (typed: string, low: number, high: number, fallback: number): number => {
+  const value = typed.trim() === '' ? Number.NaN : Number(typed)
+  return Number.isFinite(value) ? Math.min(high, Math.max(low, Math.round(value))) : fallback
+}
 
 /**
  * Each player's time (D-67), the same wherever two friends play: minutes each, minutes plus seconds
@@ -37,8 +40,8 @@ export function TimeChoice({
     onChange(
       next === 'custom'
         ? {
-            minutes: clamp(Number(typedMinutes), 1, MAX_MINUTES, initial.minutes),
-            increment: clamp(Number(typedIncrement), 0, MAX_INCREMENT, 0),
+            minutes: clamp(typedMinutes, 1, MAX_MINUTES, initial.minutes),
+            increment: clamp(typedIncrement, 0, MAX_INCREMENT, 0),
           }
         : next,
     )

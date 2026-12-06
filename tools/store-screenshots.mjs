@@ -7,6 +7,8 @@
 //        STORE_SCENES=online,themes node tools/store-screenshots.mjs phone   (only those scenes)
 // It starts its own app-mode site (port 4176) and game server (port 8791), and writes store/screenshots/
 // <size>/<n>-<name>.png and store/feature-graphic.png (24-bit PNG, as Play asks).
+// The functions given to page.evaluate run in the browser, where these exist.
+/* global window, document */
 import { chromium } from '@playwright/test'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

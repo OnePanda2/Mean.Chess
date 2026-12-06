@@ -549,14 +549,17 @@ export function PlayApp() {
     game.outcome !== null && reached === 'result' && game.outcome !== dismissedOutcome && dialog === 'none'
   // In the app: the result box has opened on an ending the player just watched. The moment for the
   // rate-us prompt (MOBILE-BLUEPRINT §5.13), and to load the full-screen ad the next game may show.
-  const reported = useRef<Outcome | null>(reopenedOutcome)
+  // Once per game: a game undone and finished again is still one game. A game is known by its start
+  // position, which Undo keeps and every new game replaces.
+  const [reopenedGame] = useState(() => (state.game.outcome ? state.game.start : null))
+  const reported = useRef(reopenedGame)
   useEffect(() => {
     const outcome = game.outcome
-    if (!showResult || !outcome || reported.current === outcome) return
-    reported.current = outcome
+    if (!showResult || !outcome || reported.current === game.start) return
+    reported.current = game.start
     gameOverShown()
     gameFinished(opponent.kind === 'computer' && resultFor(outcome, opponent.human) === 'win')
-  }, [showResult, game.outcome, opponent])
+  }, [showResult, game.outcome, game.start, opponent])
   const endSaid = useRef<Outcome | null>(reopenedOutcome)
   const onEnding = useEffectEvent((outcome: Outcome): void => {
     if (endSaid.current === outcome) return

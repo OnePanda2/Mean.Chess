@@ -95,16 +95,18 @@ try {
   // Play asks for a 32-bit PNG with alpha. A screenshot of an opaque picture comes out 24-bit, so
   // this one goes through a canvas, whose PNGs always carry alpha (every pixel is still opaque).
   const svg = storeIconSvg(512)
-  const rgba = await page.evaluate(async (markup: string) => {
+  const markup = svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+  // Runs in the page (a string, as this file is typed without the browser's DOM).
+  const rgba = await page.evaluate<string>(`(async () => {
     const image = new Image()
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(${JSON.stringify(markup)})
     await image.decode()
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 512
-    canvas.getContext('2d')?.drawImage(image, 0, 0, 512, 512)
-    return canvas.toDataURL('image/png').split(',')[1] ?? ''
-  }, svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))
+    canvas.getContext('2d').drawImage(image, 0, 0, 512, 512)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })()`)
   write(join(root, 'store/play-icon-512.png'), Buffer.from(rgba, 'base64'))
 } finally {
   await browser.close()

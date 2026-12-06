@@ -1,7 +1,7 @@
 import { RULES_VERSION } from '../engine/index.ts'
 import { BackIcon, CrownIcon, GearIcon, PaletteIcon } from './Icons.tsx'
 import { REPOSITORY_URL as REPOSITORY } from '../app/contact.ts'
-import { pageHref } from '../app/pages.ts'
+import { IN_APP, pageHref } from '../app/pages.ts'
 
 export function TopBar({
   current,
@@ -62,9 +62,10 @@ export function TopBar({
             </a>
           </li>
           <li>
+            {/* In the app the same dialog holds About too, and is called Settings (ThemeDialog). */}
             <button type="button" className="topbar__theme" onClick={onTheme}>
-              <PaletteIcon />
-              <span>Theme</span>
+              {IN_APP ? <GearIcon /> : <PaletteIcon />}
+              <span>{IN_APP ? 'Settings' : 'Theme'}</span>
             </button>
           </li>
         </ul>

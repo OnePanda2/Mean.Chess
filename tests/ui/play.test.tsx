@@ -379,6 +379,16 @@ describe('a friend on this device (D-67)', () => {
     expect(dialog.getByRole('spinbutton', { name: /Seconds a move/ })).toHaveProperty('value', '30')
   })
 
+  it('keeps the last time when a custom field is left empty, rather than one minute', async () => {
+    window.history.replaceState(null, '', '/play/?new=friend')
+    const user = userEvent.setup()
+    render(<PlayApp />)
+    await user.click(screen.getByRole('button', { name: 'Custom time' }))
+    await user.clear(screen.getByRole('spinbutton', { name: /Minutes each/ }))
+    await user.click(screen.getByRole('button', { name: 'Start game' }))
+    expect(clocks()).toEqual(['10:00', '10:00'])
+  })
+
   it('keeps the board still and turns every piece to face whoever moves next', async () => {
     const user = userEvent.setup()
     render(<PlayApp />)
